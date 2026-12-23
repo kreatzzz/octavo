@@ -4,6 +4,7 @@ import { send } from "../host";
 import { Zip, attr, child, children, isLockedOffice, parseXml } from "../lib/zip";
 import { replaceParagraphText, scanParagraphs } from "../lib/wordEdit";
 import { fitToWidth } from "../lib/fit";
+import { finishWord, tightStyles } from "../lib/wordStyle";
 import { paginate } from "../lib/paginate";
 import { OpenError, type Opener, el, setPinchZoom } from "../view";
 
@@ -25,6 +26,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
   const { outline, fields } = readOutline(zip, xml);
   const host = el("div", { className: "word" });
   root.append(host);
+  const tight = tightStyles(zip);
   let reflow = request.options?.reflow ?? false;
 
   const render = async () => {
@@ -52,6 +54,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
     host.replaceChildren(styles, body);
     host.classList.toggle("reflow", reflow);
     setPinchZoom(!reflow);
+    finishWord(body, tight);
     if (!reflow) {
       await document.fonts.ready;
       paginate(body, "section.docx", ":scope > article");

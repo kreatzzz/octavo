@@ -94,7 +94,7 @@ function reportScroll() {
       let index = 0;
       // Halfway down the screen decides, except at the very end, where the last page wins.
       if (fraction >= 0.999 && range > 8) index = pages.length - 1;
-      else
+      else if (range > 8)
         for (let low = 0, high = pages.length - 1; low <= high; ) {
           const middle = (low + high) >> 1;
           if (pages[middle]!.getBoundingClientRect().top <= innerHeight / 2) {
@@ -134,8 +134,8 @@ async function receive(message: FromHost) {
       document.querySelectorAll("#print, #print-page").forEach((old) => old.remove());
       if (view.print) document.body.append(el("div", { id: "print" }, view.print()));
       if (root.querySelector(".paper")) document.body.append(el("style", { id: "print-page", textContent: "@page{margin:0}" }));
-      // Two frames, so everything new has been laid out before the system takes its copy.
-      return void requestAnimationFrame(() => requestAnimationFrame(() => send({ type: "printable" })));
+      // Charts draw themselves over a moment, so give them one before the system takes its copy.
+      return void setTimeout(() => send({ type: "printable" }), document.querySelector("#print canvas, #print svg") ? 1200 : 100);
     case "save":
       if (busy || !view.save) return;
       busy = true;

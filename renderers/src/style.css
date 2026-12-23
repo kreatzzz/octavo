@@ -48,8 +48,14 @@ a {
     animation: none !important;
   }
 }
+/* Out of sight but laid out, because charts need a size to draw themselves. */
 #print {
-  display: none;
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 680px;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
 @media print {
   :root {
@@ -87,7 +93,11 @@ a {
     content-visibility: visible !important;
   }
   #print {
-    display: block;
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    visibility: visible;
   }
   #root:has(~ #print) {
     display: none;
@@ -653,4 +663,12 @@ a {
   background: var(--surface);
   color: var(--ink);
   font: calc(15px * var(--text-size) * var(--text-scale)) / 1.55 Cousine, monospace;
+}
+
+/* List markers in Word documents end where the text begins. */
+.docx p[style*="--hang"]::before {
+  display: inline-block;
+  min-width: var(--hang);
+  text-indent: 0;
+  white-space: pre;
 }
