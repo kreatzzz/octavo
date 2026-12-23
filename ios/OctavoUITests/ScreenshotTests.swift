@@ -173,8 +173,12 @@ final class ScreenshotTests: XCTestCase {
         let sheet = try changed("formulas.xlsx") { app in
             app.webViews.descendants(matching: .any)["B1, 1200"].firstMatch.tap()
             app.webViews.buttons["Change"].firstMatch.tap()
-            // The old value starts out selected.
-            type("12\n", in: app)
+            // The old value starts out selected. A busy simulator can drop the first keys, so look before pressing return.
+            let field = app.webViews.textFields.firstMatch
+            type("12", in: app)
+            if field.value as? String != "12" { type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "12", in: app) }
+            XCTAssertEqual(field.value as? String, "12")
+            app.typeText("\n")
             XCTAssertTrue(app.webViews.descendants(matching: .any)["B3, 30"].firstMatch.waitForExistence(timeout: 10), "the sum follows")
         }
         XCTAssertNotEqual(sheet.before, sheet.after)
