@@ -352,7 +352,7 @@ export class Grid {
     if (cell?.link) this.bar.append(el("a", { href: cell.link, textContent: "Open link" }));
     if (this.editing) {
       if (this.table.canEdit?.(row, col)) this.bar.append(el("button", { textContent: "Change", onclick: () => this.edit() }));
-      else if (cell?.formula) this.bar.append(el("span", { className: "none", textContent: "Calculated" }));
+      else if (cell?.formula) this.bar.append(el("span", { className: "none", textContent: "Calculated. It updates when a spreadsheet app opens the file." }));
     }
   }
 
@@ -370,6 +370,8 @@ export class Grid {
       this.showBar();
       this.root.focus({ preventScroll: true });
     };
+    input.oninput = () => send({ type: "dirty", dirty: true });
+    input.onblur = () => finish(true);
     input.onkeydown = (event) => {
       if (event.key === "Enter") finish(true);
       if (event.key === "Escape") finish(false);

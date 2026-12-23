@@ -1,0 +1,210 @@
+import PDFKit
+import SwiftUI
+
+/// The document, edge to edge, with glass controls floating over it.
+struct ReaderView: View {
+    let reader: Reader
+    @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var openURL
+    @State private var contents = false
+    @State private var details = false
+    @State private var pages = false
+    @State private var jumping = false
+    @State private var jump = ""
+    @State private var searching = false
+    @State private var saving = false
+    @State private var insets = EdgeInsets()
+    @State private var size = CGSize.zero
+
+    private var shown: Bool { reader.controls || reader.editing || reader.failure != nil }
+
+    var body: some View {
+        @Bindable var reader = reader
+        GeometryReader { space in
+            Group {
+                if let failure = reader.failure { CannotOpen(reader: reader, failure: failure) }
+                else { reader.content(insets).ignoresSafeArea() }
+            }
+            .onChange(of: "\(space.safeAreaInsets) \(space.size)", initial: true) { settle(space) }
+        }
+        .overlay { if !reader.ready && reader.failure == nil { Waiting() } }
+        .overlay(alignment: .bottom) {
+            if searching { SearchBar(reader: reader) { searching = false; reader.find("") } }
+            else if let pdf = reader as? PdfReader, reader.editing { PdfTools(reader: pdf) }
+        }
+        .navigationTitle(reader.title ?? reader.doc.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(reader.dirty || reader.editing)
+        .toolbar { bar }
+        .toolbar(shown ? .visible : .hidden, for: .navigationBar)
+        .toolbar(shown && !searching && !reader.editing && reader.failure == nil ? .visible : .hidden, for: .bottomBar)
+        .statusBarHidden(!shown)
+        .animation(.smooth(duration: 0.25), value: shown)
+        .inspector(isPresented: $contents) {
+            OutlineList(reader: reader) { reader.go(to: $0); if size.width < 700 { contents = false } }
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $details) { DetailsSheet(reader: reader) }
+        .sheet(isPresented: $pages) { if let pdf = reader as? PdfReader { PagesSheet(reader: pdf) } }
+        .alert("Go to page", isPresented: $jumping) {
+            TextField("1 to \(reader.place?.count ?? 1)", text: $jump).keyboardType(.numberPad)
+            Button("Go") { if let page = Int(jump), page > 0, page <= reader.place?.count ?? 0 { reader.go(toIndex: page - 1) }; jump = "" }
+            Button("Cancel", role: .cancel) { jump = "" }
+        }
+        .alert("Open this link?", isPresented: Binding { reader.link != nil } set: { if !$0 { reader.link = nil } }, presenting: reader.link) { link in
+            Button("Open") { openURL(link) }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text($0.absoluteString) }
+        .confirmationDialog("Save your changes?", isPresented: $saving, titleVisibility: .visible) {
+            Button("Save a copy") { app.saveCopy(reader) }
+            if reader.canReplace { Button("Replace the original") { app.replaceOriginal(reader) } }
+            Button("Leave without saving", role: .destructive) { app.leave(reader) }
+            Button("Keep editing", role: .cancel) {}
+        }
+        .onChange(of: reader.place) { if let place = reader.place { app.library.setPlace(reader.doc.id, label: place.label, fraction: place.fraction) } }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(reader.failure != nil ? "reader-failed" : reader.ready ? "reader-ready" : "reader-opening")
+        .accessibilityAction(named: shown ? "Hide controls" : "Show controls") { reader.controls.toggle() }
+    }
+
+    /// The document keeps its margins when the controls hide, so the text under the eye doesn't jump.
+    private func settle(_ space: GeometryProxy) {
+        let now = space.safeAreaInsets
+        let whole = CGSize(width: space.size.width + now.leading + now.trailing, height: space.size.height + now.top + now.bottom)
+        if abs(whole.width - size.width) > 1 || abs(whole.height - size.height) > 1 {
+            size = whole
+            insets = now
+        } else {
+            insets = EdgeInsets(top: max(insets.top, now.top), leading: max(insets.leading, now.leading), bottom: max(insets.bottom, min(now.bottom, 140)), trailing: max(insets.trailing, now.trailing))
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var bar: some ToolbarContent {
+        if reader.dirty || reader.editing {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done", systemImage: "checkmark") { if reader.dirty { saving = true } else { reader.setEditing(false) } }
+            }
+        }
+        ToolbarItem(placement: .principal) {
+            Button { details = true } label: { Text(reader.title ?? reader.doc.name).font(.headline.weight(.medium)).lineLimit(1) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows details")
+        }
+        ToolbarItemGroup(placement: .bottomBar) {
+            if !reader.outline.isEmpty { Button("Contents", systemImage: "list.bullet") { contents.toggle() } }
+            if reader.can.search { Button("Search", systemImage: "magnifyingglass") { searching = true } }
+            if reader.can.edit { Button("Edit", systemImage: "pencil") { reader.setEditing(true) } }
+            Button("Share", systemImage: "square.and.arrow.up") { app.share(reader) }
+            Menu("More", systemImage: "ellipsis") { more }
+        }
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+        if let place = reader.place, !place.label.isEmpty, reader.ready {
+            ToolbarItem(placement: .bottomBar) {
+                Button { if place.count == reader.outline.count, place.count > 0 { contents = true } else if place.count > 1 { jumping = true } } label: {
+                    Text(place.label).font(.subheadline).monospacedDigit().lineLimit(1)
+                }
+                .tint(.primary)
+                .accessibilityHint(place.count > 1 ? "Goes to another place" : "")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var more: some View {
+        @Bindable var settings = app.settings
+        if reader.can.pages { Button("Pages") { pages = true } }
+        if reader.can.reflow { Toggle("Fit text to screen", isOn: $settings.reflow) }
+        if reader.can.textSize {
+            ControlGroup("Text size") {
+                Button("Smaller text", systemImage: "textformat.size.smaller") { settings.textSize = max(0.6, settings.textSize - 0.1) }
+                Button("Larger text", systemImage: "textformat.size.larger") { settings.textSize = min(2.5, settings.textSize + 0.1) }
+            }
+        }
+        if reader.can.print { Button("Print") { app.print(reader) } }
+        Button("Save a copy") { app.saveCopy(reader) }
+        Button("Details") { details = true }
+    }
+}
+
+private struct Waiting: View {
+    @State private var time = 0
+    var body: some View {
+        VStack(spacing: 14) {
+            if time > 0 { ProgressView().accessibilityLabel("Opening") }
+            if time > 1 { Text("Still opening. This is a big one.").font(.subheadline).foregroundStyle(.secondary) }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(300))
+            time = 1
+            try? await Task.sleep(for: .seconds(4.7))
+            time = 2
+        }
+    }
+}
+
+private struct SearchBar: View {
+    let reader: Reader
+    let close: () -> Void
+    @State private var query = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                HStack {
+                    TextField("Search", text: $query).focused($focused).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
+                        .onSubmit { reader.findStep(1) }
+                    if !query.isEmpty, let found = reader.found {
+                        Text(found.count == 0 ? "None" : "\(found.current) of \(found.count)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                    }
+                }
+                .padding(.horizontal, 18).frame(minHeight: 48).glassEffect(.regular.interactive(), in: .capsule)
+                if let found = reader.found, found.count > 1 {
+                    HStack(spacing: 0) {
+                        Button("Previous", systemImage: "chevron.up") { reader.findStep(-1) }.frame(width: 44, height: 48)
+                        Button("Next", systemImage: "chevron.down") { reader.findStep(1) }.frame(width: 44, height: 48)
+                    }
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                Button("Close search", systemImage: "xmark", action: close).frame(width: 48, height: 48).glassEffect(.regular.interactive(), in: .circle)
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16).padding(.bottom, 10).frame(maxWidth: 600)
+        .onAppear { focused = true }
+        .task(id: query) {
+            try? await Task.sleep(for: .milliseconds(250))
+            if !Task.isCancelled { reader.find(query) }
+        }
+    }
+}
+
+/// Never a dead end: say what happened, then offer every other way to look at the file.
+private struct CannotOpen: View {
+    let reader: Reader
+    let failure: Failure
+    @Environment(AppModel.self) private var app
+    @State private var password = ""
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(failure.text).font(.title2)
+                Text("\(reader.doc.name), \(Formats.shared.name(of: reader.doc.kind)), \(reader.doc.size.formatted(.byteCount(style: .file)))").font(.subheadline).foregroundStyle(.secondary)
+                if failure.kind == .password, reader is PdfReader {
+                    SecureField("Password", text: $password).textFieldStyle(.roundedBorder).onSubmit { reader.unlock(password) }
+                    Button("Open") { reader.unlock(password) }.buttonStyle(.glassProminent).disabled(password.isEmpty)
+                } else {
+                    Button("View as text") { app.view(reader.doc, as: "text") }
+                    Button("View bytes") { app.view(reader.doc, as: "bytes") }
+                    Button("Share") { app.share(reader) }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}

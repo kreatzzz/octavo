@@ -61,5 +61,27 @@ for (const [font, names] of Object.entries(FONTS)) {
 }
 await Bun.write(`${out}/fonts.css`, css);
 
+// The licences of everything inside, shown in both apps' settings.
+const seen = new Map<string, string>();
+async function collect(name: string, from: string) {
+  const nested = `${from}/node_modules/${name}`;
+  const folder = (await Bun.file(`${nested}/package.json`).exists()) ? nested : `node_modules/${name}`;
+  const about = Bun.file(`${folder}/package.json`);
+  // Type packages and optional parts that aren't installed don't end up in the bundle.
+  if (seen.has(folder) || name.startsWith("@types/") || !(await about.exists())) return;
+  const { version, license, dependencies = {} } = await about.json();
+  const file = (await readdir(folder)).find((f) => /^(licen[cs]e|copying)/i.test(f));
+  seen.set(folder, `${name} ${version}${license ? `, ${typeof license === "string" ? license : license.type}` : ""}\n\n${file ? (await Bun.file(`${folder}/${file}`).text()).trim() : "No licence text comes with this package."}`);
+  for (const next of Object.keys(dependencies)) await collect(next, folder);
+}
+for (const name of Object.keys((await Bun.file("package.json").json()).dependencies)) await collect(name, ".");
+const texts = [
+  (await Bun.file("../licences/apps.md").text()).trim(),
+  ...(await Promise.all(["GoogleSansFlex", "ZIPFoundation", "SWCompression"].map(async (f) => `${f}\n\n${(await Bun.file(`../licences/${f}.txt`).text()).trim()}`))),
+  "Used to draw documents in both apps",
+  ...seen.values(),
+];
+await Bun.write(`${out}/licences.txt`, texts.join("\n\n----\n\n"));
+
 const size = async (folder: string) => (await Promise.all((await readdir(folder, { recursive: true })).map((f) => Bun.file(`${folder}/${f}`).size))).reduce((a, b) => a + b, 0);
 console.log(`Built dist, ${(await size(out) / 1e6).toFixed(1)} MB`);

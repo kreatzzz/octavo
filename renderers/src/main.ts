@@ -133,6 +133,8 @@ async function receive(message: FromHost) {
     case "save":
       if (busy || !view.save) return;
       busy = true;
+      // A cell or paragraph still being typed in counts too. Leaving it writes it down.
+      (document.activeElement as HTMLElement | null)?.blur();
       try {
         sendFile(await view.save());
       } finally {

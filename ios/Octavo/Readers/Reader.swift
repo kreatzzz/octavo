@@ -1,0 +1,117 @@
+import Observation
+import SwiftUI
+
+nonisolated struct OutlineItem: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let level: Int
+}
+
+/// Where the reader is. `count` is 0 for documents without pages.
+struct Place: Equatable {
+    var label: String
+    var fraction: Double
+    var index = 0
+    var count = 0
+}
+
+struct Found: Equatable {
+    var current: Int
+    var count: Int
+}
+
+enum FailureKind { case damaged, password, unsupported, tooBig, empty }
+
+struct Failure {
+    let kind: FailureKind
+    let text: String
+}
+
+struct Abilities: Equatable {
+    var search = false
+    var textSize = false
+    var reflow = false
+    var edit = false
+    var print = false
+    var darkPages = false
+    var pages = false
+}
+
+/// One open document. The screen around it only knows this much, whatever the format.
+@Observable
+class Reader: Identifiable, Hashable {
+    let doc: OpenDoc
+    var title: String?
+    var ready = false
+    var failure: Failure?
+    var outline: [OutlineItem] = []
+    var place: Place?
+    var can = Abilities()
+    var notes: [String] = []
+    var found: Found?
+    var editing = false
+    var dirty = false
+    /// The floating controls. One tap on the document hides or shows them.
+    var controls = true
+    /// A web, mail or phone link someone tapped, waiting for a yes before leaving the app.
+    var link: URL?
+
+    init(_ doc: OpenDoc) { self.doc = doc }
+
+    /// The entry of the contents being read, when that can be known.
+    var heading: OutlineItem? {
+        guard let place, place.count > 1, place.count == outline.count, outline.indices.contains(place.index) else { return nil }
+        return outline[place.index]
+    }
+    /// Files whose original can be written over without losing anything.
+    var canReplace: Bool { doc.original != nil && !doc.inArchive }
+
+    func find(_ query: String) {}
+    func findStep(_ by: Int) {}
+    func go(to item: OutlineItem) {}
+    func go(toIndex index: Int) {}
+    func unlock(_ password: String) {}
+    func setEditing(_ on: Bool) { editing = on }
+    /// The document with its changes, as a file to share or save.
+    func current() async throws -> URL { doc.file }
+    func printing() -> UIPrintInteractionController? { nil }
+    func close() {}
+    /// The document, edge to edge. `insets` is the space the floating controls cover.
+    func content(_ insets: EdgeInsets) -> AnyView { AnyView(EmptyView()) }
+
+    nonisolated static func == (a: Reader, b: Reader) -> Bool { a === b }
+    nonisolated func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+
+    /// A place to put the edited file, named after the original.
+    func outgoing(edited: Bool = true) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "out-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let base = (doc.name as NSString).deletingPathExtension
+        let ext = (doc.name as NSString).pathExtension
+        return folder.appending(path: edited ? "\(base) (edited)\(ext.isEmpty ? "" : ".\(ext)")" : doc.name)
+    }
+}
+
+/// A file that can't be shown. The screen around it offers the other ways to look at it.
+final class PlainReader: Reader {
+    init(_ doc: OpenDoc, _ text: String) {
+        super.init(doc)
+        failure = Failure(kind: .unsupported, text: text)
+    }
+}
+
+extension Reader {
+    /// Picks the reader for a file.
+    static func make(_ doc: OpenDoc, _ app: AppModel) -> Reader {
+        switch doc.kind {
+        case "pdf": PdfReader(doc, app.settings)
+        case "photo": PhotoReader(doc)
+        case "image" where !doc.ext.hasPrefix("svg"): PhotoReader(doc)
+        case "video", "audio": MediaReader(doc)
+        case "archive": ArchiveReader(doc) { [weak app] in app?.push($0) }
+        case "legacy", "iwork": QuickLookReader(doc)
+        case "unknown": PlainReader(doc, "Octavo doesn’t know this kind of file.")
+        default: WebReader(doc, app.settings)
+        }
+    }
+}

@@ -1,6 +1,6 @@
 // Opens every test file in a phone-sized headless browser, checks what the renderer reports, and saves a screenshot.
 //   bun run build && bun scripts/check.ts [name filter]
-import { type Browser, chromium } from "playwright";
+import { type Browser, type Page, chromium } from "playwright";
 import type { FromHost, ToHost } from "../src/host";
 
 const fixtures = `${import.meta.dir}/../../fixtures/out`;
@@ -11,7 +11,7 @@ const theme = (dark: boolean) => ({
   canvas: dark ? "#161618" : "#E8E8ED", surface: dark ? "#000000" : "#FFFFFF", ink: dark ? "#F5F5F7" : "#1D1D1F", ink2: dark ? "#A1A1A6" : "#6E6E73", accent: dark ? "#0A84FF" : "#007AFF",
 });
 
-type Case = { file: string; kind: string; dark?: boolean; fails?: string; find?: [string, number]; options?: { reflow?: boolean }; has?: string; outline?: number; width?: number; goTo?: number };
+type Case = { file: string; kind: string; dark?: boolean; fails?: string; find?: [string, number]; options?: { reflow?: boolean }; has?: string; outline?: number; width?: number; goTo?: number; edit?: (page: Page) => Promise<void> };
 const cases: Case[] = [
   { file: "history.docx", kind: "word", find: ["octavo", 5], outline: 11 },
   { file: "history.docx", kind: "word", options: { reflow: true }, has: "Duodecimo" },
@@ -56,6 +56,26 @@ const cases: Case[] = [
   { file: "pages.tif", kind: "image" },
   { file: "mystery.qqq", kind: "bytes", has: "@ABCDEFG" },
   { file: "history.docx", kind: "word", width: 1100 },
+  // Edits are saved to screens/renderers/edited, where check_edits.py opens them with other software.
+  {
+    file: "history.docx", kind: "word",
+    edit: async (page) => {
+      await page.locator(".word p", { hasText: "Aldus Manutius" }).first().click();
+      await page.keyboard.press("Home");
+      await page.keyboard.type("Changed & <kept>. ");
+    },
+  },
+  {
+    file: "budget.xlsx", kind: "sheet",
+    edit: async (page) => {
+      await page.locator(".grid").first().click({ position: { x: 90, y: 150 } });
+      await page.getByRole("button", { name: "Change" }).click();
+      await page.keyboard.type("Changed & kept");
+    },
+  },
+  { file: "notes.txt", kind: "text", edit: async (page) => page.locator("textarea").evaluate((area: HTMLTextAreaElement) => { area.setRangeText("Changed: ", 0, 0); area.dispatchEvent(new Event("input")); }) },
+  { file: "utf16.txt", kind: "text", edit: async (page) => page.locator("textarea").evaluate((area: HTMLTextAreaElement) => { area.setRangeText("Changed: ", 0, 0); area.dispatchEvent(new Event("input")); }) },
+  { file: "readme.md", kind: "markdown", edit: async (page) => page.locator("textarea").evaluate((area: HTMLTextAreaElement) => { area.setRangeText("Changed: ", 0, 0); area.dispatchEvent(new Event("input")); }) },
 ];
 
 const types: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css", wasm: "application/wasm", woff2: "font/woff2" };
@@ -113,6 +133,18 @@ async function run(browser: Browser, test: Case, index: number): Promise<string[
         await page.waitForTimeout(700);
         const found = messages.findLast((m) => m.type === "found");
         if (!found || found.count < test.find[1]) problems.push(`found "${test.find[0]}" ${found?.count ?? "never"} times, expected at least ${test.find[1]}`);
+      }
+      if (test.edit) {
+        messages.length = 0;
+        await tell({ type: "edit", on: true });
+        await test.edit(page);
+        await page.waitForTimeout(300);
+        if (!messages.some((m) => m.type === "dirty" && m.dirty)) problems.push("the change wasn't noticed");
+        await page.screenshot({ path: `${shots}/edit-${test.file}.png` });
+        await tell({ type: "save" });
+        await until("saved");
+        const parts = messages.filter((m) => m.type === "saved").map((m) => Buffer.from(m.part, "base64"));
+        await Bun.write(`${shots}/edited/${test.file}`, Buffer.concat(parts));
       }
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (wide > 1) problems.push(`the page is ${wide}px too wide`);

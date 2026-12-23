@@ -2,6 +2,7 @@ import hljs from "highlight.js/lib/common";
 import MarkdownIt from "markdown-it";
 import { clean, dropRemoteImages, headings } from "../lib/clean";
 import { decodeText } from "../lib/text";
+import { textEditing } from "../lib/textEdit";
 import { type Opener, el } from "../view";
 
 export const open: Opener = async ({ bytes }, root) => {
@@ -26,10 +27,12 @@ export const open: Opener = async ({ bytes }, root) => {
   const missing = dropRemoteImages(prose);
   root.append(prose);
   const outline = headings(prose);
+  const editing = textEditing(bytes, root);
   return {
     title: outline[0]?.level === 0 ? outline[0].title : undefined,
     outline,
-    can: { textSize: true },
+    can: { textSize: true, edit: editing !== undefined },
+    ...editing,
     notes: missing ? ["Pictures stored outside this file are not shown."] : [],
   };
 };

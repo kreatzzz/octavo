@@ -1,5 +1,6 @@
 import hljs from "highlight.js/lib/common";
 import { decodeText } from "../lib/text";
+import { textEditing } from "../lib/textEdit";
 import { type Opener, el } from "../view";
 
 const LIMIT = 30 * 1024 * 1024;
@@ -58,7 +59,8 @@ export const open: Opener = async ({ bytes, name, ext }, root) => {
   }
   box.append(fragment);
   root.append(box);
-  return { can: { textSize: true }, notes };
+  const editing = textEditing(bytes, root);
+  return { can: { textSize: true, edit: editing !== undefined }, notes, ...editing };
 };
 
 /** Cuts highlighted markup at line ends, closing and reopening any spans that run across them. */

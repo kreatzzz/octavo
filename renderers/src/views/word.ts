@@ -94,7 +94,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
       () => {
         block.removeAttribute("contenteditable");
         const next = textOf(block);
-        if (next === paragraph.text) return;
+        if (next === paragraph.text) return send({ type: "dirty", dirty });
         xml = replaceParagraphText(xml!, target.index, next);
         dirty = true;
         send({ type: "dirty", dirty });
@@ -103,6 +103,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
       },
       { once: true },
     );
+    block.addEventListener("input", () => send({ type: "dirty", dirty: true }));
     block.addEventListener("keydown", (key) => {
       // One paragraph at a time: Return finishes instead of splitting it.
       if (key.key === "Enter") {
