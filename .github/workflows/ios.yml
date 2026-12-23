@@ -37,6 +37,15 @@ jobs:
         working-directory: fixtures
       - run: bun install --frozen-lockfile && bun run build
         working-directory: renderers
+      # A fresh Mac can take a while to find its simulators. Starting one now lets it warm up during the build.
+      - name: Start the simulator
+        run: |
+          for try in {1..30}; do
+            id=$(xcrun simctl list devices available "iOS 26.5" | grep -F "${{ matrix.device }} (" | grep -oE "[0-9A-F-]{36}" | head -1)
+            [ -n "$id" ] && break
+            sleep 5
+          done
+          xcrun simctl boot "$id"
       - name: Build
         working-directory: ios
         run: |
