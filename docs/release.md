@@ -1,5 +1,7 @@
 A first test version. It opens most everyday files, but it is young: keep your originals.
 
+It has been tested on an Android emulator and iPhone and iPad simulators, not on real phones yet.
+
 **Android 9 or later**
 
 - `octavo.apk` is the one for almost every phone and tablet.
