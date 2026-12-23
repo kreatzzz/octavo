@@ -11,7 +11,6 @@ final class PdfReader: Reader {
     @ObservationIgnored private var watchers: [NSObjectProtocol] = []
     @ObservationIgnored private var hits: [PDFSelection] = []
     @ObservationIgnored private var hit = -1
-    private static let match = UIColor(red: 1, green: 0.88, blue: 0.4, alpha: 0.6)
     @ObservationIgnored private var search: Task<Void, Never>?
     @ObservationIgnored private let hand = Hand()
     @ObservationIgnored private var undoes: [() -> Void] = []
@@ -159,7 +158,7 @@ final class PdfReader: Reader {
                     var from = text.startIndex
                     while let range = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: from..<text.endIndex) {
                         if let selection = page.selection(for: NSRange(range, in: text)) {
-                            selection.color = Self.match
+                            selection.color = UIColor(red: 1, green: 0.88, blue: 0.4, alpha: 0.6)
                             hits.append(selection)
                             if hit < 0, i >= start { hit = hits.count - 1; showHit() }
                         }
@@ -168,30 +167,38 @@ final class PdfReader: Reader {
                 }
                 if i % 10 == 9 {
                     found = Found(current: hit + 1, count: hits.count)
-                    view.highlightedSelections = hits
+                    markHits()
                     await Task.yield()
                 }
             }
             if hit < 0, !hits.isEmpty { hit = 0; showHit() }
             found = Found(current: hit + 1, count: hits.count)
-            view.highlightedSelections = hits
+            markHits()
         }
     }
 
     override func findStep(_ by: Int) {
         guard !hits.isEmpty else { return }
-        if hit >= 0 { hits[hit].color = Self.match }
         hit = (hit + by + hits.count) % hits.count
         found = Found(current: hit + 1, count: hits.count)
         showHit()
     }
 
     private func showHit() {
-        // The system only shows the current selection while the page has the focus, and now the search field has it.
-        hits[hit].color = UIColor(red: 1, green: 0.55, blue: 0.1, alpha: 0.75)
-        view.highlightedSelections = hits
+        markHits()
         view.setCurrentSelection(hits[hit], animate: true)
         view.scrollSelectionToVisible(nil)
+    }
+
+    /// The system only shows the current selection while the page has the focus, and now the search field has it.
+    /// The current match is a copy, because the page isn't drawn again for the same objects in another colour.
+    private func markHits() {
+        var marks = hits
+        if hit >= 0, let now = hits[hit].copy() as? PDFSelection {
+            now.color = UIColor(red: 1, green: 0.55, blue: 0.1, alpha: 0.75)
+            marks[hit] = now
+        }
+        view.highlightedSelections = marks
     }
 
     override func printing() async -> UIPrintInteractionController? {

@@ -1,6 +1,7 @@
 import AVKit
 import SwiftUI
 
+@Observable
 final class MediaReader: Reader {
     fileprivate let player: AVPlayer
     fileprivate var length = 0.0
