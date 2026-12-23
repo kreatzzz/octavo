@@ -17,7 +17,7 @@ This file is the working state. Read it first when picking the work up again.
 
 ## Now
 
-- Android: all 15 device tests pass. First pre-release goes out as `v0.1.0`.
+- Android: all 15 device tests pass. `v0.1.0` is out, and the published APK was checked: signature, no internet permission, opens ten kinds of file on an emulator.
 - iPhone: every file opens, and editing, sharing, saving and printing pass. Waiting for GitHub to have Macs free to check dark mode, large text, passwords and the iPad.
 
 ## Next, in rough order
