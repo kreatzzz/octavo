@@ -60,7 +60,13 @@ class EverydayTest : OnDevice() {
     private fun webIn(view: View): WebView? =
         view as? WebView ?: (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { webIn(group.getChildAt(it)) } }
 
-    private fun type(text: String) = device.executeShellCommand("input text $text")
+    private fun type(text: String) {
+        // Letters typed before the keyboard is ready get lost.
+        val end = System.currentTimeMillis() + 10_000
+        while ("mInputShown=true" !in device.executeShellCommand("dumpsys input_method") && System.currentTimeMillis() < end) Thread.sleep(200)
+        Thread.sleep(1000)
+        device.executeShellCommand("input text $text")
+    }
 
     /** Replaces the original through the dialog, and waits for the saved file to be open again. */
     private fun replaceOriginal(name: String): File {

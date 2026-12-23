@@ -161,9 +161,9 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
     }
 
     override fun unlock(password: String) {
-        // The page has to be on screen again before it can lay itself out.
         failure = null
-        tell("unlock", "password" to password)
+        // The page has to be on screen again before it can lay itself out. Work posted to a view waits for that.
+        web?.post { tell("unlock", "password" to password) }
     }
 
     override fun find(query: String) = tell("find", "query" to query)

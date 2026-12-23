@@ -107,8 +107,8 @@ class OpenFilesTest : OnDevice() {
             // Being ready isn't enough: there have to be words on the page.
             val drawn = System.currentTimeMillis() + 8_000
             while (!hasInk() && System.currentTimeMillis() < drawn) Thread.sleep(200)
-            assertTrue("$name shows something", hasInk())
             picture("unlocked-$name")
+            assertTrue("$name shows something", hasInk())
             back()
         }
     }
