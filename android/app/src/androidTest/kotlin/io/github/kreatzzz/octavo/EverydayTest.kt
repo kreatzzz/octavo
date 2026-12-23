@@ -38,8 +38,9 @@ class EverydayTest : OnDevice() {
         while (System.currentTimeMillis() < end) {
             val answer = CompletableFuture<String>()
             val origin = IntArray(2)
+            val front = activity()!!
             onMain {
-                val web = webIn(activity()!!.window.decorView)
+                val web = webIn(front.window.decorView)
                 if (web == null) answer.complete("null")
                 else {
                     web.getLocationOnScreen(origin)
