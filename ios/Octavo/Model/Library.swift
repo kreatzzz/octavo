@@ -37,6 +37,7 @@ nonisolated struct Problem: LocalizedError {
 
 @Observable
 final class Library {
+    @ObservationIgnored private var resting: Task<Void, Error>?
     private(set) var entries: [Entry] = []
     @ObservationIgnored private let home: URL
     private var index: URL { home.appending(path: "library.json") }
@@ -130,7 +131,15 @@ final class Library {
         save()
     }
 
-    func setPlace(_ id: String, label: String, fraction: Double) { change(id) { $0.place = label; $0.fraction = fraction } }
+    /// Saved once the document rests, so the place survives if the app is ended without warning.
+    func setPlace(_ id: String, label: String, fraction: Double) {
+        change(id) { $0.place = label; $0.fraction = fraction }
+        resting?.cancel()
+        resting = Task {
+            try await Task.sleep(for: .milliseconds(500))
+            save()
+        }
+    }
 
     func setKept(_ id: String, _ kept: Bool) {
         change(id) { $0.kept = kept }

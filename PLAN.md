@@ -17,8 +17,9 @@ This file is the working state. Read it first when picking the work up again.
 
 ## Now
 
-- Android: all 15 device tests pass. `v0.1.0` is out, and the published APK was checked: signature, no internet permission, opens ten kinds of file on an emulator.
-- iPhone: every file opens, and editing, sharing, saving and printing pass. Waiting for GitHub to have Macs free to check dark mode, large text, passwords and the iPad.
+- Android: all 15 device tests pass. The published APK was checked: signature, no internet permission, opens ten kinds of file on an emulator.
+- iPhone: every file opens, and editing, sharing, saving, printing, dark mode, large text and passwords pass. The unsigned app for real iPhones builds.
+- iPad: dark mode, search and drawing are checked. Every file and every edit runs on the iPhone simulator only.
 
 ## Next, in rough order
 
@@ -31,7 +32,7 @@ This file is the working state. Read it first when picking the work up again.
 
 - `renderers`: `bun test src` (formulas), `bun scripts/check.ts` (every format in a phone-sized Chromium, with screenshots, prints and edits in `screens/renderers`), then `uv run scripts/check_edits.py` (opens the edited files with python-docx and openpyxl).
 - `android`: device tests on an API 36 emulator in GitHub Actions. They open every fixture, edit, save, share and print through the screen. Two emulators run side by side (files, changes), each with an `android-screens-…` artifact.
-- `ios`: UI tests on iPhone 17 Pro and iPad Pro simulators with iOS 26.5. Four jobs run side by side (files, everyday, looks, iPad), each with an `ios-screens-…` artifact.
+- `ios`: UI tests on iPhone 17 Pro and iPad Pro simulators with iOS 26.5. Four jobs run side by side (files, everyday, looks, iPad), each with an `ios-screens-…` artifact. When no Apple-silicon Mac is free, `gh workflow run ios.yml -f intel=true` uses Intel ones with iOS 26.2.
 - Nothing has run on a real phone yet.
 
 ## Decisions
@@ -52,6 +53,7 @@ This file is the working state. Read it first when picking the work up again.
 - **Printing** goes through the page: it lays out the whole sheet or every slide first, since the screen only holds what is visible.
 - **Office files with a password** open for reading only. Saving would write them without their password. MuPDF's `needsPassword` must be called once only: it tries an empty password and so forgets the right key.
 - **Macs are scarce** on GitHub at times. The release therefore publishes the APK first and adds the iPhone file when it is ready.
+- **Icon buttons on iPhone** use `IconArea`. A plain button only reacts on the lines of its icon, so a tap in the middle of an arrow did nothing.
 - **Signing key** for Android is kept outside the repo and reaches the release workflow as two secrets, `OCTAVO_KEYSTORE_BASE64` and `OCTAVO_KEYSTORE_PASSWORD`.
 
 ## Releasing
