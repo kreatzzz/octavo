@@ -19,6 +19,9 @@ jobs:
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v6
+      - uses: astral-sh/setup-uv@v7
+      - run: uv run -q make.py
+        working-directory: fixtures
       - run: bun install --frozen-lockfile && bun run build
         working-directory: renderers
       - run: ./gradlew assembleDebug assembleDebugAndroidTest testDebugUnitTest

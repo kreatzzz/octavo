@@ -40,6 +40,8 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     // The shared renderers are built by Bun into renderers/dist.
     sourceSets["main"].assets.directories.add("../../renderers/dist")
+    // The generated test files travel inside the test app.
+    sourceSets["androidTest"].assets.directories.add("../../fixtures/out")
     packaging { resources.excludes += "META-INF/{AL2.0,LGPL2.1,DEPENDENCIES,LICENSE*,NOTICE*}" }
     androidResources { noCompress += listOf("wasm") }
 }
@@ -55,7 +57,8 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.mupdf)
-    implementation(libs.webkit)
+    implementation(libs.exifinterface)
+    implementation(libs.print)
     implementation(libs.commons.compress)
     implementation(libs.xz)
     testImplementation(libs.junit)

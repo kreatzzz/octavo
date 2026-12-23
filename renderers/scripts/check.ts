@@ -51,6 +51,7 @@ const cases: Case[] = [
   { file: "font.ttf", kind: "font" },
   { file: "library.sqlite", kind: "database", outline: 2, has: "Book 7" },
   { file: "photo.jxl", kind: "image" },
+  { file: "drawing.svg", kind: "image" },
   { file: "photo.psd", kind: "image" },
   { file: "pages.tif", kind: "image" },
   { file: "mystery.qqq", kind: "bytes", has: "@ABCDEFG" },

@@ -22,6 +22,9 @@ jobs:
         with:
           path: ios/build/SourcePackages
           key: spm-${{ hashFiles('ios/Octavo.xcodeproj/project.pbxproj') }}
+      - uses: astral-sh/setup-uv@v7
+      - run: uv run -q make.py
+        working-directory: fixtures
       - run: bun install --frozen-lockfile && bun run build
         working-directory: renderers
       - name: Build

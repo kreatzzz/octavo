@@ -1,4 +1,5 @@
-// Pictures the phone can't decode itself. Android uses this for JPEG XL, Photoshop and TIFF files.
+// Pictures the phone can't decode itself: SVG, JPEG XL, Photoshop and TIFF files, and AVIF on older Android.
+import { gunzipSync } from "fflate";
 import { OpenError, type Opener, el, setPinchZoom } from "../view";
 
 export const open: Opener = async ({ bytes, ext }, root) => {
@@ -40,10 +41,21 @@ async function decode(bytes: Uint8Array, ext: string): Promise<HTMLElement> {
     }
     return box;
   }
-  throw new OpenError("unsupported", "This kind of picture can't be shown yet.");
+  // An SVG inside an <img> can't run scripts or load anything else.
+  if (ext === "svg" || ext === "svgz") return shown(picture(bytes[0] === 0x1f ? gunzipSync(bytes) : bytes, "image/svg+xml"));
+  return shown(picture(bytes, `image/${ext}`));
 }
 
 const picture = (data: Uint8Array, type: string) => el("img", { alt: "", src: URL.createObjectURL(new Blob([data.slice()], { type })) });
+
+async function shown(image: HTMLImageElement) {
+  await image.decode().catch(() => {
+    throw new OpenError("damaged", "This picture is damaged, or of a kind that can't be shown here.");
+  });
+  // A drawing without a size of its own fills the width.
+  if (!image.naturalWidth || image.naturalWidth < 600) image.style.width = "100%";
+  return image;
+}
 
 function canvas(width: number, height: number, rgba: ArrayLike<number>) {
   const node = el("canvas", { width, height });

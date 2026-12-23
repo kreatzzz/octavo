@@ -1,13 +1,255 @@
 package io.github.kreatzzz.octavo
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.Text
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.SystemBarStyle
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
+import androidx.lifecycle.lifecycleScope
+import io.github.kreatzzz.octavo.reader.ArchiveReader
+import io.github.kreatzzz.octavo.reader.Failure
+import io.github.kreatzzz.octavo.reader.IWork
+import io.github.kreatzzz.octavo.reader.MediaReader
+import io.github.kreatzzz.octavo.reader.PdfReader
+import io.github.kreatzzz.octavo.reader.PhotoReader
+import io.github.kreatzzz.octavo.reader.PlainReader
+import io.github.kreatzzz.octavo.reader.Reader
+import io.github.kreatzzz.octavo.reader.WebReader
+import io.github.kreatzzz.octavo.ui.HomeScreen
+import io.github.kreatzzz.octavo.ui.ReaderScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
-class MainActivity : ComponentActivity() {
+/** What the screens can ask for. */
+interface Octavo {
+    val library: Library
+    val settings: Settings
+    fun back()
+    fun share(reader: Reader)
+    fun openElsewhere(reader: Reader)
+    fun print(reader: Reader)
+    fun saveCopy(reader: Reader)
+    fun canReplace(reader: Reader): Boolean
+    fun replace(reader: Reader)
+    fun viewAs(doc: OpenDoc, kind: String)
+}
+
+class MainActivity : ComponentActivity(), Octavo {
+    override val library by lazy { Library(applicationContext) }
+    override val settings by lazy { Settings(applicationContext) }
+    /** Open documents, the front one last. Archives stay beneath the file opened from inside them. */
+    private val readers = mutableStateListOf<Reader>()
+    internal val front get() = readers.lastOrNull()
+    private var message by mutableStateOf<String?>(null)
+    /** Another app sent the file, so Back goes to that app and not to the list. */
+    private var visiting = false
+    private var saving: Reader? = null
+
+    private val pick = registerForActivityResult(PickFile()) { uri -> uri?.let(::open) }
+    private val create = registerForActivityResult(CreateFile()) { uri -> uri?.let { write(it) } }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { Text("Octavo") }
+        setContent {
+            val dark = isDark(settings)
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
+                enableEdgeToEdge(style, style)
+            }
+            OctavoTheme(settings) {
+                AnimatedContent(readers.lastOrNull(), transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.97f)) togetherWith fadeOut() }, label = "screen") { reader ->
+                    if (reader == null) HomeScreen(library, settings, message, { pick.launch(Unit) }, ::reopen, ::shareEntry)
+                    else ReaderScreen(reader, this@MainActivity)
+                }
+            }
+        }
+        if (savedInstanceState == null) receive(intent)
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        receive(intent)
+    }
+
+    private fun receive(intent: Intent) {
+        val uri = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::noteFrom)
+            else -> null
+        } ?: return
+        // Files another app names by path could point into Octavo's own storage.
+        if (uri.scheme != "content" && !uri.toString().startsWith(Uri.fromFile(cacheDir).toString())) return
+        visiting = readers.isEmpty()
+        open(uri)
+    }
+
+    /** Text shared on its own becomes a small file, so it can be read and kept like any other. */
+    private fun noteFrom(text: String): Uri = Uri.fromFile(File(cacheDir, "Shared text.txt").apply { writeText(text) })
+
+    private fun open(uri: Uri) = opening { library.open(uri) }
+
+    private fun reopen(entry: Entry) = opening { library.reopen(entry) }
+
+    private fun opening(find: suspend () -> OpenDoc) {
+        message = null
+        lifecycleScope.launch {
+            try {
+                readers += withContext(Dispatchers.Main) { readerFor(find()) }
+            } catch (error: SecurityException) {
+                message = "Android no longer lets Octavo read that file. Open it again from where it is."
+            } catch (error: Exception) {
+                message = error.message ?: "That file can't be reached any more."
+            }
+        }
+    }
+
+    private suspend fun readerFor(doc: OpenDoc): Reader = when (doc.kind) {
+        "pdf" -> PdfReader(filesDir, doc, settings)
+        "photo" -> if (android.os.Build.VERSION.SDK_INT < 31 && Formats.extension(doc.name) == "avif") WebReader(this, doc, settings, "image") else PhotoReader(doc)
+        "video", "audio" -> MediaReader(this, doc)
+        "archive" -> ArchiveReader(this, doc, library.formats) { inner -> lifecycleScope.launch { readers += readerFor(inner) } }
+        "iwork" -> {
+            val preview = withContext(Dispatchers.IO) { IWork.preview(this@MainActivity, doc) }
+            val note = "Shown from the preview Apple's apps store inside the file. It may cover only the first page."
+            when (preview?.kind) {
+                "pdf" -> PdfReader(filesDir, preview, settings).also { it.extraNote = note }
+                "photo" -> PhotoReader(preview).also { it.notes = listOf(note) }
+                else -> PlainReader(doc, Failure.Unsupported to "This file was made in an Apple app and has no preview inside, so there is nothing Octavo can show.")
+            }
+        }
+        "unknown" -> PlainReader(doc, Failure.Unsupported to "Octavo doesn't know this kind of file.")
+        else -> WebReader(this, doc, settings)
+    }
+
+    override fun back() {
+        readers.removeLastOrNull()?.close()
+        library.save()
+        if (readers.isEmpty() && visiting) {
+            visiting = false
+            finish()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        library.save()
+    }
+
+    override fun onDestroy() {
+        readers.forEach { it.close() }
+        super.onDestroy()
+    }
+
+    private fun shareable(file: File) = FileProvider.getUriForFile(this, "$packageName.files", file)
+
+    /** The file as it stands now, with any changes, ready to hand to another app. */
+    private suspend fun current(reader: Reader): Uri {
+        val file = reader.doc.file ?: return reader.doc.uri
+        if (!reader.dirty) return shareable(file)
+        return shareable(File(cacheDir, "share/${file.name}").also { it.parentFile!!.mkdirs(); reader.save(it) })
+    }
+
+    private fun send(uri: Uri, action: String = Intent.ACTION_SEND) {
+        val type = contentResolver.getType(uri) ?: "application/octet-stream"
+        val intent = Intent(action).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (action == Intent.ACTION_VIEW) intent.setDataAndType(uri, type) else intent.setType(type).putExtra(Intent.EXTRA_STREAM, uri).setClipData(android.content.ClipData.newRawUri(null, uri))
+        startActivity(Intent.createChooser(intent, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName)))
+    }
+
+    override fun share(reader: Reader) = attempt { send(current(reader)) }
+
+    override fun openElsewhere(reader: Reader) = attempt { send(current(reader), Intent.ACTION_VIEW) }
+
+    private fun shareEntry(entry: Entry) = attempt { library.reopen(entry).let { send(it.file?.let(::shareable) ?: it.uri) } }
+
+    override fun print(reader: Reader) = attempt { reader.print(this) }
+
+    override fun saveCopy(reader: Reader) {
+        saving = reader
+        val name = reader.doc.name
+        val copy = if (reader.dirty) name.substringBeforeLast('.', name) + " (edited)" + name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" } else name
+        create.launch(copy)
+    }
+
+    override fun canReplace(reader: Reader) = !reader.doc.inArchive && reader.doc.uri.scheme == "content" &&
+        checkCallingOrSelfUriPermission(reader.doc.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    override fun replace(reader: Reader) {
+        saving = reader
+        write(reader.doc.uri)
+    }
+
+    private fun write(target: Uri) = attempt {
+        val reader = saving ?: return@attempt
+        saving = null
+        val changed = reader.dirty
+        val finished = File(cacheDir, "save/${reader.doc.id.hashCode()}").also { it.parentFile!!.mkdirs() }
+        reader.save(finished)
+        withContext(Dispatchers.IO) {
+            // "wt" empties the target first. Without it a shorter file would keep the old one's tail.
+            contentResolver.openOutputStream(target, "wt")!!.use { to -> finished.inputStream().use { it.copyTo(to) } }
+            finished.delete()
+        }
+        toast("Saved")
+        if (changed) {
+            // Carry on from the saved file, at the same place.
+            val place = reader.place
+            val next = library.open(target)
+            place?.let { library.setPlace(next.id, it.label, it.fraction) }
+            val at = readers.indexOf(reader)
+            if (at >= 0) readers[at] = readerFor(next.copy(fraction = place?.fraction ?: 0f))
+            reader.close()
+        }
+    }
+
+    override fun viewAs(doc: OpenDoc, kind: String) {
+        readers += WebReader(this, doc, settings, kind)
+    }
+
+    private fun toast(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
+
+    private fun attempt(block: suspend () -> Unit) {
+        lifecycleScope.launch {
+            try {
+                block()
+            } catch (error: android.content.ActivityNotFoundException) {
+                toast("No other app can do that.")
+            } catch (error: Exception) {
+                android.util.Log.w("Octavo", error)
+                toast("That didn't work. Your file is unchanged.")
+            }
+        }
+    }
+}
+
+private class PickFile : ActivityResultContract<Unit, Uri?>() {
+    override fun createIntent(context: android.content.Context, input: Unit) = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+    override fun parseResult(resultCode: Int, intent: Intent?) = intent?.data
+}
+
+private class CreateFile : ActivityResultContract<String, Uri?>() {
+    override fun createIntent(context: android.content.Context, input: String): Intent {
+        val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(Formats.extension(input)) ?: "application/octet-stream"
+        return Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, input)
+    }
+    override fun parseResult(resultCode: Int, intent: Intent?) = intent?.data
 }

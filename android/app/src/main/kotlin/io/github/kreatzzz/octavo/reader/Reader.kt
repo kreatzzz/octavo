@@ -1,0 +1,72 @@
+package io.github.kreatzzz.octavo.reader
+
+import android.app.Activity
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.kreatzzz.octavo.OpenDoc
+import java.io.File
+
+data class OutlineItem(val id: String, val title: String, val level: Int)
+
+/** Where the reader is. `count` is 0 for documents without pages. */
+data class Place(val label: String, val fraction: Float, val index: Int = 0, val count: Int = 0)
+
+data class Found(val current: Int, val count: Int)
+
+enum class Failure { Damaged, Password, Unsupported, TooBig, Empty }
+
+data class Abilities(
+    val search: Boolean = false,
+    val textSize: Boolean = false,
+    val reflow: Boolean = false,
+    val edit: Boolean = false,
+    val print: Boolean = false,
+    val darkPages: Boolean = false,
+    val pages: Boolean = false,
+)
+
+/** One open document. The screen around it only knows this much, whatever the format. */
+abstract class Reader(val doc: OpenDoc) {
+    var title by mutableStateOf<String?>(null)
+    var ready by mutableStateOf(false)
+    var failure by mutableStateOf<Pair<Failure, String>?>(null)
+    var outline by mutableStateOf<List<OutlineItem>>(emptyList())
+    var place by mutableStateOf<Place?>(null)
+    var can by mutableStateOf(Abilities())
+    var notes by mutableStateOf<List<String>>(emptyList())
+    var found by mutableStateOf<Found?>(null)
+    var editing by mutableStateOf(false)
+    var dirty by mutableStateOf(false)
+    /** The floating controls. One tap on the document hides or shows them. */
+    var controls by mutableStateOf(true)
+    /** A web, mail or phone link someone tapped, waiting for a yes before leaving the app. */
+    var link by mutableStateOf<String?>(null)
+
+    /** The entry of the contents being read, when that can be known. */
+    open val currentHeading: OutlineItem? get() = place?.takeIf { it.count > 1 && it.count == outline.size }?.let { outline.getOrNull(it.index) }
+
+    open fun find(query: String) {}
+    open fun findStep(by: Int) {}
+    open fun goTo(item: OutlineItem) {}
+    open fun goToIndex(index: Int) {}
+    open fun changeEditing(on: Boolean) { editing = on }
+
+    /** Writes the document with its changes into a new file. */
+    open suspend fun save(to: File) { doc.file!!.copyTo(to, overwrite = true) }
+    open suspend fun print(activity: Activity) {}
+    open fun close() {}
+
+    /** Draws the document edge to edge. `padding` is the space the floating controls cover. */
+    @Composable
+    abstract fun Content(padding: PaddingValues)
+
+    /** Something that takes the dock's place for a moment, such as what to do with selected text. */
+    open val bar: (@Composable () -> Unit)? get() = null
+
+    /** Tools shown in place of the dock while editing, for readers that have them. */
+    @Composable
+    open fun EditTools() {}
+}
