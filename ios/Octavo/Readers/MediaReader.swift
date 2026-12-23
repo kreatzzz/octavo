@@ -95,12 +95,12 @@ private struct Sound: View {
             }
             GlassEffectContainer(spacing: 16) {
                 HStack(spacing: 16) {
-                    Button("Back 10 seconds", systemImage: "gobackward.10") { reader.seek(reader.now - 10) }.frame(width: 56, height: 56).glassEffect(.regular.interactive(), in: .circle)
+                    Button("Back 10 seconds", systemImage: "gobackward.10") { reader.seek(reader.now - 10) }.buttonStyle(IconArea(56, 56)).glassEffect(.regular.interactive(), in: .circle)
                     Button(reader.playing ? "Pause" : "Play", systemImage: reader.playing ? "pause.fill" : "play.fill") { reader.toggle() }
-                        .font(.title).contentTransition(.symbolEffect(.replace)).frame(width: 84, height: 84).glassEffect(.regular.interactive(), in: .circle)
-                    Button("Forward 10 seconds", systemImage: "goforward.10") { reader.seek(reader.now + 10) }.frame(width: 56, height: 56).glassEffect(.regular.interactive(), in: .circle)
+                        .font(.title).contentTransition(.symbolEffect(.replace)).buttonStyle(IconArea(84, 84)).glassEffect(.regular.interactive(), in: .circle)
+                    Button("Forward 10 seconds", systemImage: "goforward.10") { reader.seek(reader.now + 10) }.buttonStyle(IconArea(56, 56)).glassEffect(.regular.interactive(), in: .circle)
                 }
-                .font(.title3).labelStyle(.iconOnly).buttonStyle(.plain)
+                .font(.title3)
             }
             .frame(maxWidth: .infinity)
         }

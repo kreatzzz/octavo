@@ -86,6 +86,14 @@ final class ScreenshotTests: XCTestCase {
         picture("pdf-search", wait: 1.5)
         search.buttons["Next"].firstMatch.tap()
         XCTAssertTrue(search.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 of '")).firstMatch.waitForExistence(timeout: 5), "goes to the next match")
+        search.buttons["Close search"].firstMatch.tap()
+        XCTAssertTrue(search.buttons["Edit"].firstMatch.waitForExistence(timeout: 5), "search closes")
+
+        let sound = try open("tone.wav")
+        XCTAssertEqual(outcome(sound), "reader-ready")
+        XCTAssertTrue(sound.buttons["Play"].firstMatch.waitForExistence(timeout: 20), "plays to its end")
+        sound.buttons["Play"].firstMatch.tap()
+        XCTAssertTrue(sound.buttons["Pause"].firstMatch.waitForExistence(timeout: 5), "plays again")
 
         let edit = try open("octavo.pdf")
         XCTAssertEqual(outcome(edit), "reader-ready")

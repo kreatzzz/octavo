@@ -151,6 +151,18 @@ private struct Waiting: View {
     }
 }
 
+/// An icon that reacts to a tap anywhere in its area. A plain button only reacts on the lines of the icon itself.
+struct IconArea: ButtonStyle {
+    let width: CGFloat
+    let height: CGFloat
+
+    init(_ width: CGFloat, _ height: CGFloat) { (self.width, self.height) = (width, height) }
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.labelStyle(.iconOnly).frame(width: width, height: height).contentShape(.rect).opacity(configuration.isPressed ? 0.5 : 1)
+    }
+}
+
 private struct SearchBar: View {
     let reader: Reader
     let close: () -> Void
@@ -170,15 +182,13 @@ private struct SearchBar: View {
                 .padding(.horizontal, 18).frame(minHeight: 48).glassEffect(.regular.interactive(), in: .capsule)
                 if let found = reader.found, found.count > 1 {
                     HStack(spacing: 0) {
-                        Button("Previous", systemImage: "chevron.up") { reader.findStep(-1) }.frame(width: 44, height: 48)
-                        Button("Next", systemImage: "chevron.down") { reader.findStep(1) }.frame(width: 44, height: 48)
+                        Button("Previous", systemImage: "chevron.up") { reader.findStep(-1) }.buttonStyle(IconArea(44, 48))
+                        Button("Next", systemImage: "chevron.down") { reader.findStep(1) }.buttonStyle(IconArea(44, 48))
                     }
                     .glassEffect(.regular.interactive(), in: .capsule)
                 }
-                Button("Close search", systemImage: "xmark", action: close).frame(width: 48, height: 48).glassEffect(.regular.interactive(), in: .circle)
+                Button("Close search", systemImage: "xmark", action: close).buttonStyle(IconArea(48, 48)).glassEffect(.regular.interactive(), in: .circle)
             }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 16).padding(.bottom, 10).frame(maxWidth: 600)
         .onAppear { focused = true }
