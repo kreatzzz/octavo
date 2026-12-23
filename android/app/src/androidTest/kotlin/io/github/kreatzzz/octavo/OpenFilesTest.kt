@@ -104,8 +104,18 @@ class OpenFilesTest : OnDevice() {
                 assertEquals("$name with $password", if (password == "wrong") Failure.Password else null, onMain { reader.failure?.first })
             }
             assertTrue(name, onMain { reader.ready })
+            // Being ready isn't enough: there have to be words on the page.
+            val drawn = System.currentTimeMillis() + 8_000
+            while (!hasInk() && System.currentTimeMillis() < drawn) Thread.sleep(200)
+            assertTrue("$name shows something", hasInk())
             picture("unlocked-$name")
             back()
         }
+    }
+    /** Whether anything dark is drawn in the upper half of the screen, below the title. */
+    private fun hasInk(): Boolean {
+        val shot = tools.uiAutomation.takeScreenshot() ?: return false
+        val dark = (shot.height / 5 until shot.height / 2 step 3).sumOf { y -> (0 until shot.width step 3).count { x -> android.graphics.Color.luminance(shot.getPixel(x, y)) < 0.25f } }
+        return dark > 100
     }
 }
