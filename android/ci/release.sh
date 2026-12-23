@@ -14,6 +14,7 @@ for name in octavo.pdf history.docx budget.xlsx slides.pptx photo.heic book.epub
   id=$(adb shell "content query --uri content://media/external/file --projection _id --where \"_display_name='$name'\"" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
   adb shell am start -W -a android.intent.action.VIEW -d "content://media/external/file/$id" --grant-read-uri-permission -n $app/.MainActivity
   sleep 4
+  [ $name = slides.pptx ] && sleep 6
   adb exec-out screencap -p > "screens/release-$name.png"
   adb shell pidof $app > /dev/null || { echo "$name closed the app"; failed=1; }
 done
