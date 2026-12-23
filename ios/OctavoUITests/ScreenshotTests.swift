@@ -29,8 +29,8 @@ final class ScreenshotTests: XCTestCase {
 
     /// Waits for the file to be open, or to have said why it can't be.
     private func outcome(_ app: XCUIApplication) -> String {
-        // The first start on a fresh simulator is slow.
-        let end = Date().addingTimeInterval(60)
+        // The first start on a fresh simulator can take more than a minute.
+        let end = Date().addingTimeInterval(150)
         while Date() < end {
             for state in ["reader-ready", "reader-failed"] where app.descendants(matching: .any)[state].firstMatch.exists { return state }
             Thread.sleep(forTimeInterval: 0.2)
