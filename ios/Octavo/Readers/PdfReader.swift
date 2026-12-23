@@ -90,11 +90,21 @@ final class PdfReader: Reader {
         })
         ready = true
         let start = min(document.pageCount - 1, Int((doc.fraction * Double(document.pageCount)).rounded()))
-        if start > 0, let page = document.page(at: start) {
-            // The view has no size until it is on screen.
-            Task { try? await Task.sleep(for: .milliseconds(120)); view.go(to: page); moved() }
-        }
+        // The view has no size until it is on screen.
+        Task { try? await Task.sleep(for: .milliseconds(120)); go(toIndex: start); moved() }
         moved()
+    }
+
+    private var scroll: UIScrollView? { view.subviews.lazy.compactMap { $0 as? UIScrollView }.first }
+
+    /// Keeps the first and last lines clear of the floating controls, which PDFKit doesn't do by itself.
+    fileprivate func makeRoom(_ space: EdgeInsets) {
+        let next = UIEdgeInsets(top: space.top, left: 0, bottom: space.bottom, right: 0)
+        guard let scroll, scroll.contentInset != next else { return }
+        let atTop = scroll.contentOffset.y <= 1 - scroll.contentInset.top
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.contentInset = next
+        if atTop { scroll.contentOffset.y = -next.top }
     }
 
     private func flatten(_ item: PDFOutline, _ level: Int) -> [OutlineItem] {
@@ -122,7 +132,13 @@ final class PdfReader: Reader {
     override func go(to item: OutlineItem) { go(toIndex: page(of: item)) }
 
     override func go(toIndex index: Int) {
-        if index >= 0, let page = view.document?.page(at: index) { view.go(to: page) }
+        guard index >= 0, let page = view.document?.page(at: index) else { return }
+        view.go(to: page)
+        // PDFKit puts the page's top edge at the top of the screen, behind the title.
+        guard let scroll else { return }
+        let top = view.convert(page.bounds(for: view.displayBox), from: page).minY
+        let lowest = max(-scroll.contentInset.top, scroll.contentSize.height - scroll.bounds.height + scroll.contentInset.bottom)
+        scroll.contentOffset.y = min(lowest, max(-scroll.contentInset.top, scroll.contentOffset.y + top - scroll.contentInset.top))
     }
 
     override func find(_ query: String) {
@@ -340,12 +356,13 @@ final class PdfReader: Reader {
         }
     }
 
-    override func content(_ insets: EdgeInsets) -> AnyView { AnyView(Holder(view: view)) }
+    override func content(_ insets: EdgeInsets) -> AnyView { AnyView(Holder(reader: self, insets: insets)) }
 
     private struct Holder: UIViewRepresentable {
-        let view: PDFView
-        func makeUIView(context: Context) -> PDFView { view }
-        func updateUIView(_ view: PDFView, context: Context) {}
+        let reader: PdfReader
+        let insets: EdgeInsets
+        func makeUIView(context: Context) -> PDFView { reader.view }
+        func updateUIView(_ view: PDFView, context: Context) { reader.makeRoom(insets) }
     }
 }
 

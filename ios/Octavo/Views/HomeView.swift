@@ -28,10 +28,10 @@ struct HomeView: View {
                     }
                     ForEach(recent) { line($0) }
                 }
-                .padding(.horizontal, 24)
+                .scenePadding(.horizontal)
                 .padding(.bottom, 24)
-                .frame(maxWidth: 720)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .navigationTitle("Octavo")
             .toolbar {

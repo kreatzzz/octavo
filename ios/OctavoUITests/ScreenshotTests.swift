@@ -81,7 +81,10 @@ final class ScreenshotTests: XCTestCase {
         let edit = try open("octavo.pdf")
         XCTAssertEqual(outcome(edit), "reader-ready")
         edit.buttons["Edit"].firstMatch.tap()
+        // The tools slide in, and a tap on something moving can miss.
+        Thread.sleep(forTimeInterval: 1.5)
         edit.buttons["Draw"].firstMatch.tap()
+        XCTAssertTrue(edit.buttons["Blue"].firstMatch.waitForExistence(timeout: 5), "the pen is picked")
         let from = edit.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
         from.press(forDuration: 0.05, thenDragTo: edit.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
         picture("pdf-draw", wait: 1.2)

@@ -14,9 +14,29 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Made once on Linux: quick there, and not every tool for it exists for Macs.
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - uses: astral-sh/setup-uv@v7
+      - run: uv run -q make.py
+        working-directory: fixtures
+      - run: bun install --frozen-lockfile && bun run build
+        working-directory: renderers
+      - uses: actions/upload-artifact@v7
+        with:
+          name: prepared
+          path: |
+            fixtures/out
+            renderers/dist
+          retention-days: 1
   # Each part builds the app again, which takes a minute, and saves far more by testing at the same time.
   build:
     name: ${{ matrix.part }}
+    needs: prepare
     runs-on: ${{ inputs.intel && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: ${{ inputs.intel && 75 || 40 }}
     strategy:
@@ -34,16 +54,12 @@ jobs:
       - if: inputs.intel
         run: sudo xcode-select -s /Applications/Xcode_26.3.app
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/download-artifact@v7
+        with: { name: prepared }
       - uses: actions/cache@v6
         with:
           path: ios/build/SourcePackages
           key: spm-${{ hashFiles('ios/Octavo.xcodeproj/project.pbxproj') }}
-      - uses: astral-sh/setup-uv@v7
-      - run: uv run -q make.py
-        working-directory: fixtures
-      - run: bun install --frozen-lockfile && bun run build
-        working-directory: renderers
       # A fresh Mac can take a while to find its simulators. Starting one now lets it warm up during the build.
       - name: Start the simulator
         run: |
