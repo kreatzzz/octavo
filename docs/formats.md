@@ -1,0 +1,87 @@
+# What Octavo opens
+
+An honest list. "Good" means the file looks as its maker meant in our test files. "Simplified" means the content is there but some of the look is not. "Words only" means text without layout.
+
+Every kind here has a generated test file in [`fixtures`](../fixtures/make.py), unless it says *not tested*. The files are small and tidy. Real ones are messier, so expect surprises, and please report them.
+
+## Documents
+
+| Format | Android | iPhone and iPad | Can be changed |
+|---|---|---|---|
+| PDF | Good. Dark pages, search, contents, passwords | Good. Search, contents, passwords | Highlight, draw, notes, sign, fill in forms, turn, move and delete pages |
+| Word: docx, docm, dotx | Good for text, tables, pictures, headers and lists. Pages break in slightly different places than in Word. Text boxes, charts and equations may be missing | Same | The words in a paragraph |
+| Excel: xlsx, xlsm, xltx | Good for values, number formats, colours, borders, merged cells, frozen panes and pictures. No charts, no conditional colours, pivot tables as last saved | Same | The value of a cell |
+| Older Excel: xls, xlsb | Simplified: values and column widths, few colours | Same | No |
+| PowerPoint: pptx, pptm, ppsx | Good. No animations, video or sound | Same | No |
+| Older Word and PowerPoint: doc, ppt | **Words only** | Shown by iOS itself. No search | No |
+| OpenDocument: odt, odp | Simplified. Text, tables, pictures and basic styles | Same | No |
+| OpenDocument sheet: ods | Simplified: values and column widths | Same | No |
+| RTF | Simplified | Same | No |
+| CSV, TSV | Good. Finds the separator and the alphabet by itself | Same | No |
+| Pages, Numbers, Keynote | Only the preview stored inside, if there is one (*not tested*) | Shown by iOS itself (*not tested*) | No |
+
+Macros are never run. Office files locked with a password can't be opened yet: Octavo says so.
+
+**Formulas.** A sheet shows the results it was saved with. When a file has none, or after you change a cell, Octavo works them out itself. It knows more than 100 everyday functions. Where it meets one it doesn't know, it keeps the last saved result, or leaves the cell empty and says it was saved without a result. Excel works everything out again when it opens the file.
+
+## Text and data
+
+| Format | How it is shown | Can be changed |
+|---|---|---|
+| Text and logs | Plain, in any common alphabet, also very long files | Yes |
+| Code, JSON, XML, YAML and many more | Coloured, with line numbers | Yes |
+| Markdown | Formatted | Yes, as text |
+| Web pages (html) | Formatted. No scripts, and nothing is loaded from the internet | No |
+| SQLite database | Tables, with the first rows of each | No |
+| Email (eml), calendar (ics), contacts (vcf) | As a readable card. Pictures from the internet stay out of emails | No |
+| Fonts: ttf, otf, woff | A specimen page | No |
+
+## Pictures
+
+| Format | Android | iPhone and iPad |
+|---|---|---|
+| JPEG, PNG, GIF, WebP, BMP, ICO | Good, very large ones too | Good |
+| HEIC | Good on Android 9 or later | Good |
+| AVIF | Good. Before Android 12 through the web view (*not tested*) | Good |
+| JPEG XL, TIFF, PSD | Good. Photoshop files show the flattened picture | Good |
+| SVG | Good. Scripts and outside links don't work | Same |
+| Camera RAW: DNG, CR2, NEF, ARW and others | Whatever the phone itself can decode (*not tested*) | Same (*not tested*) |
+
+Pictures can't be changed.
+
+## Books and comics
+
+| Format | How it is shown |
+|---|---|
+| EPUB | Good. Contents, search, text size, remembers the place |
+| MOBI, AZW3, FB2 | Same viewer (*not tested*). Books with copy protection don't open |
+| CBZ | Good |
+| CBR | No: it needs a decoder with an unsuitable licence |
+
+## Archives
+
+| Format | Android | iPhone and iPad |
+|---|---|---|
+| ZIP, JAR, APK | Look inside and open files | Same |
+| TAR, and gz, bz2, xz | Same | Same, up to 300 MB unpacked |
+| 7z | Same | Same, for smaller archives |
+| RAR | No | No |
+
+Files locked with a password inside an archive can't be opened. Names that try to escape the archive are kept inside, and files that unpack to an unreasonable size are stopped.
+
+## Sound and video
+
+Whatever the system plays. On Android: mp4, m4v, mov, webm, mkv, mp3, m4a, flac, wav, ogg, opus. On iPhone: mp4, m4v, mov, mp3, m4a, flac, wav. Only mp4 and wav have been tested. No separate subtitle files yet.
+
+## Everything else
+
+A file Octavo doesn't know is never a dead end: you see its name and size, and can view it as text, view its bytes, or pass it to another app.
+
+## What saving does to a file
+
+- **Text** files: only the characters you changed are different. Alphabet and line endings stay.
+- **Word and Excel** files: only the changed paragraph or cell is rewritten. All other parts of the file are copied byte for byte. Checked by opening the results in other software and comparing.
+- **PDF on Android**: changes are added after the original, which stays in the file untouched.
+- **PDF on iPhone**: iOS writes the whole file again, which can drop things it doesn't understand. So there, changes can only be saved as a copy.
+- Signed Office files, signed PDFs on iPhone, and files inside archives can't be changed. In a signed PDF on Android, changes go after the signed part, so other software can still tell what was signed.
+- Saving a copy is always the first choice. Replacing the original is the second.

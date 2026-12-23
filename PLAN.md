@@ -6,18 +6,25 @@ This file is the working state. Read it first when picking the work up again.
 
 ## Milestones
 
-- [ ] 1. Plan, design, repo, CI building two empty apps
-- [ ] 2. Shell on both: home, recents, open, viewer frame, files from other apps
-- [ ] 3. PDF, images, text on both
-- [ ] 4. Office through the shared renderers
-- [ ] 5. Archives, e-books, media
+- [x] 1. Plan, design, repo, CI building both apps
+- [x] 2. Shell on both: home, recents, open, viewer frame, files from other apps
+- [x] 3. PDF, images, text
+- [x] 4. Office through the shared renderers
+- [x] 5. Archives, e-books, media
 - [ ] 6. Search, contents, sharing, printing, polish from screenshots
-- [ ] 7. Light editing
+- [ ] 7. Light editing, tested on both
 - [ ] 8. README, formats list, pre-release with APK
 
 ## Now
 
-Milestone 1.
+Reading the first iPhone screenshots, then the everyday tests (`EverydayTest.kt`) on Android, then the first pre-release.
+
+## How it is tested
+
+- `renderers`: `bun test src` (formulas), `bun scripts/check.ts` (every format in a phone-sized Chromium, with screenshots, prints and edits in `screens/renderers`), then `uv run scripts/check_edits.py` (opens the edited files with python-docx and openpyxl).
+- `android`: device tests on an API 36 emulator in GitHub Actions. They open every fixture, edit, save, share and print through the screen. Screenshots are the `android-screens` artifact.
+- `ios`: UI tests on an iPhone 17 Pro simulator with iOS 26.5. Screenshots are the `ios-screens` artifact.
+- Nothing has run on a real phone yet.
 
 ## Decisions
 
@@ -28,6 +35,18 @@ Milestone 1.
 - **Shared renderers in a web view** for Office, text, code, Markdown, e-books, email and the rest. One implementation that can be tested on a Linux server. Text and code are viewed there (virtualised) and edited in a native text field.
 - **No internet permission on Android.** The system itself guarantees Octavo stays offline. On iOS the web view blocks every load that isn't the app's own scheme.
 - **Files are copied before opening** (except audio and video), so a provider going away can't break a document in use and the original is never touched by accident. Edits save a copy by default.
+
+- **PDF saving differs.** Android adds changes after the original bytes (MuPDF). PDFKit rewrites the whole file, so on iPhone a changed PDF can only be saved as a copy, and signed or encrypted ones can't be changed.
+- **No dark PDF pages on iPhone.** PDFKit has no supported way to recolour pages.
+- **Formulas are worked out only when needed**: when a file has no saved result, or after an edit. Otherwise the saved result is shown, because Excel's own answer beats ours. An unknown function never counts as zero.
+- **Older .doc and .ppt** show words only on Android. Doing better needs a layout engine the size of LibreOffice. iOS draws them itself.
+- **RAR is left out.** The only decoders have a licence that doesn't fit, or need native code of doubtful safety.
+- **Printing** goes through the page: it lays out the whole sheet or every slide first, since the screen only holds what is visible.
+- **Signing key** for Android is kept outside the repo and reaches the release workflow as two secrets, `OCTAVO_KEYSTORE_BASE64` and `OCTAVO_KEYSTORE_PASSWORD`.
+
+## Releasing
+
+Raise `versionCode` and `versionName` in `android/app/build.gradle.kts` and the version in the Xcode project, update `docs/release.md`, then push a tag such as `v0.1.0`. The Release workflow signs the APK, tries it on an emulator and publishes a pre-release.
 
 ## Building here
 

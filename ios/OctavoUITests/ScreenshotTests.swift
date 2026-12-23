@@ -87,4 +87,93 @@ final class ScreenshotTests: XCTestCase {
             picture("dark-\(name)", wait: 1.2)
         }
     }
+
+    /// Opens a copy, changes it through the screen, writes it over the original and hands back what was saved.
+    private func changed(_ name: String, _ change: (XCUIApplication) -> Void) throws -> (before: Data, after: Data) {
+        let copy = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).appending(path: name)
+        try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let before = try Data(contentsOf: XCTUnwrap(fixtures).appending(path: name))
+        try before.write(to: copy)
+        let app = XCUIApplication()
+        app.launchArguments = ["-open", copy.path]
+        app.launch()
+        XCTAssertEqual(outcome(app), "reader-ready", name)
+        app.buttons["Edit"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        change(app)
+        picture("edit-\(name)")
+        app.buttons["Done"].firstMatch.tap()
+        let replace = app.buttons["Replace the original"].firstMatch
+        XCTAssertTrue(replace.waitForExistence(timeout: 8), name)
+        replace.tap()
+        let end = Date().addingTimeInterval(15)
+        while Date() < end, (try? Data(contentsOf: copy)) == before { Thread.sleep(forTimeInterval: 0.3) }
+        picture("edited-\(name)", wait: 1.5)
+        return (before, try Data(contentsOf: copy))
+    }
+
+    func testChangesText() throws {
+        let (before, after) = try changed("notes.txt") { app in
+            app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+            Thread.sleep(forTimeInterval: 1)
+            app.typeText("Zebra")
+        }
+        let text = String(decoding: after, as: UTF8.self)
+        XCTAssertTrue(text.contains("Zebra"))
+        XCTAssertEqual(text.replacingOccurrences(of: "Zebra", with: ""), String(decoding: before, as: UTF8.self))
+    }
+
+    func testChangesWordAndSheet() throws {
+        let word = try changed("history.docx") { app in
+            app.webViews.staticTexts["Chapter 1"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 1)
+            app.typeText("Zebra")
+        }
+        XCTAssertNotEqual(word.before, word.after)
+        // CI opens this one with other software.
+        if let screens { try word.after.write(to: screens.appending(path: "history-edited.docx")) }
+
+        let sheet = try changed("formulas.xlsx") { app in
+            app.webViews.descendants(matching: .any)["B1, 1200"].firstMatch.tap()
+            app.webViews.buttons["Change"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 1)
+            app.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "\n")
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertNotEqual(sheet.before, sheet.after)
+        if let screens { try sheet.after.write(to: screens.appending(path: "formulas-edited.xlsx")) }
+    }
+
+    func testSharesSavesAndPrints() throws {
+        let app = try open("budget.xlsx")
+        XCTAssertEqual(outcome(app), "reader-ready")
+        app.buttons["More"].firstMatch.tap()
+        picture("more", wait: 1)
+        app.buttons["Print"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Print"].firstMatch.waitForExistence(timeout: 20) || app.buttons["Print"].firstMatch.exists)
+        picture("print", wait: 5)
+
+        let copy = try open("readme.md")
+        XCTAssertEqual(outcome(copy), "reader-ready")
+        copy.buttons["More"].firstMatch.tap()
+        copy.buttons["Save a copy"].firstMatch.tap()
+        picture("save-copy", wait: 4)
+
+        let share = try open("photo.jpg")
+        XCTAssertEqual(outcome(share), "reader-ready")
+        share.buttons["Share"].firstMatch.tap()
+        picture("share", wait: 4)
+    }
+
+    func testLargeText() throws {
+        for name in ["notes.txt", "octavo.pdf", "mystery.qqq"] {
+            let app = try open(name, ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+            _ = outcome(app)
+            picture("large-\(name)", wait: 1.2)
+        }
+        let home = XCUIApplication()
+        home.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        home.launch()
+        picture("large-home", wait: 2)
+    }
 }

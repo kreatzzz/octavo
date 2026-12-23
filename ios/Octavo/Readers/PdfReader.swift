@@ -21,6 +21,7 @@ final class PdfReader: Reader {
     var chosen: PDFAnnotation?
     var note: NoteDraft?
     var signing = false
+    private var filled = false
     var canUndo = false
     /// Goes up when pages change, so small pictures of them are made again.
     var version = 0
@@ -77,11 +78,14 @@ final class PdfReader: Reader {
             search: true, edit: !signed && !doc.inArchive && !document.isEncrypted && document.allowsCommenting && document.allowsContentAccessibility,
             print: document.allowsPrinting, pages: true
         )
+        // Nothing typed into a form that can't be saved.
+        if !can.edit { for i in 0..<min(document.pageCount, 200) { document.page(at: i)?.annotations.forEach { if $0.type == "Widget" { $0.isReadOnly = true } } } }
         watchers.append(NotificationCenter.default.addObserver(forName: .PDFViewPageChanged, object: view, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.moved() }
         })
-        watchers.append(NotificationCenter.default.addObserver(forName: .PDFViewAnnotationHit, object: view, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.checkForms() }
+        watchers.append(NotificationCenter.default.addObserver(forName: .PDFViewAnnotationHit, object: view, queue: .main) { [weak self] note in
+            let hit = note.userInfo?["PDFAnnotationHit"] as? PDFAnnotation
+            MainActor.assumeIsolated { self?.checkForm(hit) }
         })
         ready = true
         let start = min(document.pageCount - 1, Int((doc.fraction * Double(document.pageCount)).rounded()))
@@ -202,13 +206,17 @@ final class PdfReader: Reader {
     func undo() {
         undoes.popLast()?()
         canUndo = !undoes.isEmpty
-        if !canUndo { dirty = false }
+        if !canUndo { dirty = filled }
         chosen = nil
         version += 1
     }
 
-    /// PDFKit fills in form fields by itself and doesn't say so.
-    private func checkForms() { if view.currentPage?.annotations.contains(where: { $0.type == "Widget" }) == true, can.edit { dirty = true } }
+    /// PDFKit fills in form fields by itself and doesn't say so. A field that was tapped counts as changed.
+    private func checkForm(_ hit: PDFAnnotation?) {
+        guard hit?.type == "Widget", can.edit else { return }
+        filled = true
+        dirty = true
+    }
 
     private func add(_ annotation: PDFAnnotation, to page: PDFPage) {
         page.addAnnotation(annotation)
