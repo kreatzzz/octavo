@@ -1,5 +1,5 @@
 import { PAGE_WIDTH, el, px } from "../view";
-import type { Table } from "./table";
+import { type Table, barImage } from "./table";
 
 const MAX_CELLS = 100_000;
 
@@ -40,6 +40,7 @@ export function printTable(table: Table): HTMLElement {
       css.whiteSpace = style?.wrap ? "pre-wrap" : "nowrap";
       if (style) {
         if (style.fill) css.background = style.fill;
+        if (style.bar) css.backgroundImage = barImage(style.bar);
         if (style.color) css.color = style.color;
         if (style.bold) css.fontWeight = "700";
         if (style.italic) css.fontStyle = "italic";

@@ -16,6 +16,14 @@ export type CellStyle = {
   indent?: number;
   /** CSS borders: top, right, bottom, left. */
   borders?: (string | undefined)[];
+  /** A bar behind the text, from and to as shares of the cell's width. */
+  bar?: { from: number; to: number; color: string };
+};
+
+/** The bar of a cell as a CSS background. Half see-through, so text stays readable in light and dark. */
+export const barImage = ({ from, to, color }: NonNullable<CellStyle["bar"]>) => {
+  const paint = `color-mix(in srgb, ${color} 55%, transparent)`;
+  return `linear-gradient(to right, transparent ${from * 100}%, ${paint} ${from * 100}% ${to * 100}%, transparent ${to * 100}%)`;
 };
 
 export type Cell = {

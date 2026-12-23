@@ -172,6 +172,39 @@ def word():
     doc.save(OUT / "chart.docx")
 
 
+def rules(openpyxl):
+    """One column for each kind of conditional formatting. Every column holds 1 to 10, unless it says otherwise."""
+    from openpyxl.formatting.rule import CellIsRule, ColorScaleRule, DataBarRule, FormulaRule, IconSetRule, Rule
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.styles.differential import DifferentialStyle
+
+    red = PatternFill(bgColor="FFC7CE")
+    green = PatternFill(bgColor="C6EFCE")
+    book = openpyxl.Workbook()
+    ws = book.active
+    names = ["Over 7", "4 to 6", "Has ink", "Top 3", "Low 20%", "Above avg", "Twice", "Scale", "Bar", "Row", "Unknown", "Icons"]
+    ws.append(names)
+    for i in range(1, 11):
+        ws.append([i, i, ["ink", "paper"][i % 2] + f" {i}", i, i, i, i // 2, i, i, i, i, i])
+    look = lambda fill: DifferentialStyle(fill=fill)
+    add = ws.conditional_formatting.add
+    add("A2:A11", CellIsRule(operator="greaterThan", formula=["7"], fill=red, font=Font(color="9C0006", bold=True)))
+    add("B2:B11", CellIsRule(operator="between", formula=["4", "6"], fill=green))
+    add("C2:C11", Rule(type="containsText", operator="containsText", text="ink", formula=['NOT(ISERROR(SEARCH("ink",C2)))'], dxf=look(green)))
+    add("D2:D11", Rule(type="top10", rank=3, dxf=look(green)))
+    add("E2:E11", Rule(type="top10", rank=20, percent=True, bottom=True, dxf=look(red)))
+    add("F2:F11", Rule(type="aboveAverage", dxf=look(green)))
+    add("G2:G11", Rule(type="duplicateValues", dxf=look(red)))
+    add("H2:H11", ColorScaleRule(start_type="min", start_color="F8696B", mid_type="percentile", mid_value=50, mid_color="FFEB84", end_type="max", end_color="63BE7B"))
+    add("I2:I11", DataBarRule(start_type="num", start_value=0, end_type="max", color="638EC6", minLength=0, maxLength=100))
+    # The first rule stops the second from colouring row 5.
+    add("J2:J11", FormulaRule(formula=["$A2=4"], stopIfTrue=True, font=Font(italic=True)))
+    add("J2:J11", FormulaRule(formula=["MOD($A2,2)=0"], fill=green))
+    add("K2:K11", FormulaRule(formula=["BESSELI(K2,1)>0"], fill=red))
+    add("L2:L11", IconSetRule("3Arrows", "percent", [0, 33, 67]))
+    book.save(OUT / "rules.xlsx")
+
+
 def sheets():
     import openpyxl, xlwt
     from openpyxl.drawing.image import Image as SheetImage
@@ -245,6 +278,7 @@ def sheets():
     book.defined_names["Tax"] = openpyxl.workbook.defined_name.DefinedName("Tax", attr_text="Rates!$A$1")
     book.create_sheet("Rates")["A1"] = 0.09
     book.save(OUT / "formulas.xlsx")
+    rules(openpyxl)
     old = xlwt.Workbook()
     sheet = old.add_sheet("Old")
     for row in range(40):

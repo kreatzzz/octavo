@@ -11,7 +11,7 @@ const theme = (dark: boolean) => ({
   canvas: dark ? "#161618" : "#E8E8ED", surface: dark ? "#000000" : "#FFFFFF", ink: dark ? "#F5F5F7" : "#1D1D1F", ink2: dark ? "#A1A1A6" : "#6E6E73", accent: dark ? "#0A84FF" : "#007AFF",
 });
 
-type Case = { file: string; kind: string; dark?: boolean; fails?: string; password?: string; find?: [string, number]; options?: { reflow?: boolean }; has?: string; outline?: number; width?: number; goTo?: number; edit?: (page: Page) => Promise<void> };
+type Case = { file: string; kind: string; dark?: boolean; fails?: string; password?: string; find?: [string, number]; options?: { reflow?: boolean }; has?: string; outline?: number; width?: number; goTo?: number; look?: (page: Page) => Promise<string[]>; edit?: (page: Page) => Promise<void> };
 const cases: Case[] = [
   { file: "history.docx", kind: "word", find: ["octavo", 5], outline: 11 },
   { file: "history.docx", kind: "word", options: { reflow: true }, has: "Duodecimo" },
@@ -26,6 +26,8 @@ const cases: Case[] = [
   { file: "budget.xlsx", kind: "sheet", dark: true },
   { file: "budget.xlsx", kind: "sheet", goTo: 1, has: "100" },
   { file: "formulas.xlsx", kind: "sheet", has: "Print more" },
+  { file: "rules.xlsx", kind: "sheet", width: 1100, look: ruled },
+  { file: "rules.xlsx", kind: "sheet", dark: true },
   { file: "charts.xlsx", kind: "sheet", has: "560" },
   { file: "chart.docx", kind: "word", has: "After the chart" },
   { file: "locked.xlsx", kind: "sheet", fails: "password" },
@@ -100,6 +102,25 @@ const cases: Case[] = [
   { file: "readme.md", kind: "markdown", edit: async (page) => page.locator("textarea").evaluate((area: HTMLTextAreaElement) => { area.setRangeText("Changed: ", 0, 0); area.dispatchEvent(new Event("input")); }) },
 ];
 
+/** Which of the numbers 1 to 10 each rule should colour, worked out by hand. */
+async function ruled(page: Page) {
+  const [red, green] = ["rgb(255, 199, 206)", "rgb(198, 239, 206)"];
+  const want: [string, string, number[]][] = [["A", red, [8, 9, 10]], ["B", green, [4, 5, 6]], ["C", green, [2, 4, 6, 8, 10]], ["D", green, [8, 9, 10]], ["E", red, [1, 2]], ["F", green, [6, 7, 8, 9, 10]], ["G", red, [2, 3, 4, 5, 6, 7, 8, 9]], ["H", "rgb(248, 105, 107)", [1]], ["H", "rgb(99, 190, 123)", [10]], ["J", green, [2, 6, 8, 10]], ["K", red, []]];
+  const cells = await page.evaluate(() =>
+    Object.fromEntries([...document.querySelectorAll<HTMLElement>(".cell")].map((cell) => {
+      const css = getComputedStyle(cell);
+      return [cell.getAttribute("aria-label")!.split(",")[0]!, { fill: css.backgroundColor, bar: css.backgroundImage, italic: css.fontStyle === "italic" }];
+    })),
+  );
+  const problems = want.flatMap(([col, fill, numbers]) => {
+    const got = Array.from({ length: 10 }, (_, i) => i + 1).filter((n) => cells[`${col}${n + 1}`]?.fill === fill);
+    return got.join() === numbers.join() ? [] : [`column ${col} colours ${got.join() || "nothing"}, not ${numbers.join()}`];
+  });
+  if (!cells.J5?.italic) problems.push("the first rule should win in J5");
+  if (!cells.I6?.bar.includes("50%")) problems.push(`the bar for 5 of 10 should be half: ${cells.I6?.bar}`);
+  return problems;
+}
+
 const types: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css", wasm: "application/wasm", woff2: "font/woff2" };
 
 async function run(browser: Browser, test: Case, index: number): Promise<string[]> {
@@ -162,6 +183,7 @@ async function run(browser: Browser, test: Case, index: number): Promise<string[
         const found = messages.findLast((m) => m.type === "found");
         if (!found || found.count < test.find[1]) problems.push(`found "${test.find[0]}" ${found?.count ?? "never"} times, expected at least ${test.find[1]}`);
       }
+      if (test.look) problems.push(...(await test.look(page)));
       // What the system's print dialog would get, as a PDF.
       if (!test.dark && !test.goTo && !test.edit && !test.width && !["ebook", "comic", "database", "bytes"].includes(test.kind)) {
         await tell({ type: "print" });

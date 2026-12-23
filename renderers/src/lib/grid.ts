@@ -2,7 +2,7 @@
 // so scrolling stays with the finger even while new cells are being drawn.
 import { send } from "../host";
 import { el, px } from "../view";
-import { type Table, colName } from "./table";
+import { type Table, barImage, colName } from "./table";
 
 const HEAD_HEIGHT = 24;
 const OVERSCAN = 240;
@@ -239,6 +239,7 @@ export class Grid {
     const css = node.style;
     if (style) {
       if (style.fill) css.background = style.fill;
+      if (style.bar) css.backgroundImage = barImage(style.bar);
       if (style.color) css.setProperty("--c", style.color);
       if (style.bold) css.fontWeight = "700";
       if (style.italic) css.fontStyle = "italic";

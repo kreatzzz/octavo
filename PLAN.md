@@ -26,7 +26,7 @@ This file is the working state. Read it first when picking the work up again.
 1. Try it on real phones, with real documents. Everything so far is emulators and generated files.
 2. TalkBack and VoiceOver by hand.
 3. Passwords for older Office files (doc, xls, ppt) and OpenDocument.
-4. Subtitles in files of their own, conditional colours in Excel, comments in Word.
+4. Subtitles in files of their own, icon sets in Excel, comments in Word.
 
 ## How it is tested
 
@@ -48,6 +48,7 @@ This file is the working state. Read it first when picking the work up again.
 - **PDF saving differs.** Android adds changes after the original bytes (MuPDF). PDFKit rewrites the whole file, so on iPhone a changed PDF can only be saved as a copy, and signed or encrypted ones can't be changed.
 - **No dark PDF pages on iPhone.** PDFKit has no supported way to recolour pages.
 - **Formulas are worked out only when needed**: when a file has no saved result, or after an edit. Otherwise the saved result is shown, because Excel's own answer beats ours. An unknown function never counts as zero.
+- **Conditional colours in Excel** are worked out only for cells on screen. A rule with a function Octavo doesn't know is left out, never guessed.
 - **Older .doc and .ppt** show words only on Android. Doing better needs a layout engine the size of LibreOffice. iOS draws them itself.
 - **RAR is left out.** The only decoders have a licence that doesn't fit, or need native code of doubtful safety.
 - **Printing** goes through the page: it lays out the whole sheet or every slide first, since the screen only holds what is visible.

@@ -4,11 +4,13 @@
 import { SSF } from "xlsx";
 import { OpenError, el } from "../view";
 import { Calculator, CellError, Unknown, type Value } from "./formula";
+import { conditional } from "./conditional";
 import { type Cell, type CellStyle, type Merge, type Picture, type Table, colName, parseRef } from "./table";
 import { unescape } from "./wordEdit";
 import { Zip, attr, child, children, descendants, parseXml, relations } from "./zip";
 
 const MAX_CELLS = 1_500_000;
+const ICONS = "Some cells have small icons that are not shown.";
 const INDEXED = "000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 800000 008000 000080 808000 800080 008080 C0C0C0 808080 9999FF 993366 FFFFCC CCFFFF 660066 FF8080 0066CC CCCCFF 000080 FF00FF FFFF00 00FFFF 800080 800000 008080 0000FF 00CCFF CCFFFF CCFFCC FFFF99 99CCFF FF99CC CC99FF FFCC99 3366FF 33CCCC 99CC00 FFCC00 FF9900 FF6600 666699 969696 003366 339966 003300 333300 993300 993366 333399 333333".split(" ");
 
 type Raw = { style: number; type: string; value: string; formula?: string; /** Which shared formula this cell uses, when it isn't the one holding it. */ shares?: string };
@@ -21,6 +23,7 @@ export class Workbook {
   readonly zip: Zip;
   private shared: string[] = [];
   private formats: Format[] = [];
+  private ruleStyles: CellStyle[] = [];
   private theme: string[] = [];
   private date1904 = false;
   private workbookPart: string;
@@ -178,6 +181,27 @@ export class Workbook {
 
     const locked = child(around, "sheetProtection") !== undefined && attr(child(around, "sheetProtection"), "sheet") === "1";
     const raw = (row: number, col: number) => rows.get(row)?.get(col);
+    const rules = conditional(around, {
+      value: (row, col) => this.valueOf(index, row, col),
+      evaluate: (formula, shift) => this.calculator.evaluate(formula, index, shift),
+      extent: { row: this.read(index).maxRow, col: maxCol },
+      styles: this.ruleStyles,
+      readStyle: (node) => this.ruleStyle(node),
+      color: (node) => this.color(node),
+    });
+    if (descendants(around, "iconSet").length && !this.notes.includes(ICONS)) this.notes.push(ICONS);
+    /** Rules are only worked out for cells that get drawn, not while searching a whole sheet. */
+    const ruled = (cell: Cell | undefined, row: number, col: number): Cell | undefined => {
+      if (!rules?.covers(row, col)) return cell;
+      const { style: base, ...rest } = cell ?? { text: "" };
+      let style: CellStyle | undefined;
+      return {
+        ...rest,
+        get style() {
+          return (style ??= dressed(base, rules.style(row, col)));
+        },
+      };
+    };
     return {
       name,
       // A few empty rows and columns past the end make a sheet feel like a sheet.
@@ -187,11 +211,11 @@ export class Workbook {
         const cell = raw(row, col);
         if (!cell) {
           const style = this.formats[colStyles[col] ?? 0]?.style;
-          return style?.fill || style?.borders ? { text: "", style } : undefined;
+          return ruled(style?.fill || style?.borders ? { text: "", style } : undefined, row, col);
         }
         const shown = this.shown(index, cell, row, col);
         const link = links.size ? links.get(colName(col) + (row + 1)) : undefined;
-        return link ? { ...shown, link } : shown;
+        return ruled(link ? { ...shown, link } : shown, row, col);
       },
       colWidth,
       rowHeight,
@@ -373,11 +397,9 @@ export class Workbook {
     return tint(base, Number(attr(node, "tint") ?? 0));
   }
 
-  private readStyles(doc: Document | undefined) {
-    if (!doc) return;
-    const custom = new Map(children(child(doc, "numFmts"), "numFmt").map((node) => [Number(attr(node, "numFmtId")), attr(node, "formatCode") ?? "General"]));
+  private font(font: Element | undefined): CellStyle {
     const on = (node: Element | undefined) => node !== undefined && !/^(0|false)$/.test(attr(node, "val") ?? "1");
-    const fonts = children(child(doc, "fonts"), "font").map((font): CellStyle => ({
+    return {
       bold: on(child(font, "b")) || undefined,
       italic: on(child(font, "i")) || undefined,
       underline: (child(font, "u") && attr(child(font, "u"), "val") !== "none") || undefined,
@@ -385,7 +407,33 @@ export class Workbook {
       size: Number(attr(child(font, "sz"), "val")) || undefined,
       font: attr(child(font, "name"), "val")?.replace(/["\\]/g, ""),
       color: this.color(child(font, "color")),
-    }));
+    };
+  }
+
+  private borders(border: Element | undefined) {
+    const sides = ["top", "right", "bottom", "left"].map((side) => {
+      const node = child(border, side);
+      const style = attr(node, "style");
+      if (!style || style === "none") return;
+      const line = style === "double" ? "3px double" : /dash/i.test(style) ? "1px dashed" : /dot|hair/i.test(style) ? "1px dotted" : /thick/.test(style) ? "3px solid" : /medium/i.test(style) ? "2px solid" : "1px solid";
+      return `${line} ${this.color(child(node, "color")) ?? "var(--ink)"}`;
+    });
+    return sides.some(Boolean) ? sides : undefined;
+  }
+
+  /** The changes a conditional rule makes. Only what it mentions, so it can be laid over the cell's own style. */
+  private ruleStyle(node: Element): CellStyle {
+    const pattern = child(child(node, "fill"), "patternFill");
+    // Unlike in cells, a plain fill here keeps its colour in the background.
+    const fill = attr(pattern, "patternType") === "none" ? undefined : (this.color(child(pattern, "bgColor")) ?? this.color(child(pattern, "fgColor")));
+    const style: CellStyle = { ...this.font(child(node, "font")), fill, borders: this.borders(child(node, "border")) };
+    return Object.fromEntries(Object.entries(style).filter(([, value]) => value !== undefined));
+  }
+
+  private readStyles(doc: Document | undefined) {
+    if (!doc) return;
+    const custom = new Map(children(child(doc, "numFmts"), "numFmt").map((node) => [Number(attr(node, "numFmtId")), attr(node, "formatCode") ?? "General"]));
+    const fonts = children(child(doc, "fonts"), "font").map((font) => this.font(font));
     // Text in the theme's own black follows light and dark mode instead of being fixed.
     for (const font of fonts) if (font.color === "#000000") font.color = undefined;
     const fills = children(child(doc, "fills"), "fill").map((fill) => {
@@ -394,16 +442,8 @@ export class Workbook {
       if (stop) return this.color(child(stop, "color"));
       return !pattern || ["none", undefined].includes(attr(pattern, "patternType")) ? undefined : (this.color(child(pattern, "fgColor")) ?? this.color(child(pattern, "bgColor")));
     });
-    const borders = children(child(doc, "borders"), "border").map((border) => {
-      const sides = ["top", "right", "bottom", "left"].map((side) => {
-        const node = child(border, side);
-        const style = attr(node, "style");
-        if (!style || style === "none") return;
-        const line = style === "double" ? "3px double" : /dash/i.test(style) ? "1px dashed" : /dot|hair/i.test(style) ? "1px dotted" : /thick/.test(style) ? "3px solid" : /medium/i.test(style) ? "2px solid" : "1px solid";
-        return `${line} ${this.color(child(node, "color")) ?? "var(--ink)"}`;
-      });
-      return sides.some(Boolean) ? sides : undefined;
-    });
+    const borders = children(child(doc, "borders"), "border").map((border) => this.borders(border));
+    this.ruleStyles = children(child(doc, "dxfs"), "dxf").map((node) => this.ruleStyle(node));
     this.formats = children(child(doc, "cellXfs"), "xf").map((xf) => {
       const id = Number(attr(xf, "numFmtId") ?? 0);
       const alignment = child(xf, "alignment");
@@ -425,6 +465,13 @@ export class Workbook {
       return { format: custom.get(id) ?? id, style };
     });
   }
+}
+
+/** A cell's own style with that of its rules on top. */
+function dressed(base: CellStyle | undefined, rule: CellStyle | undefined): CellStyle | undefined {
+  if (!rule) return base;
+  // As with ordinary fills, text without a colour of its own is black on a coloured cell, in dark mode too.
+  return { ...base, ...rule, color: rule.color ?? base?.color ?? (rule.fill ? "#000000" : undefined), borders: rule.borders ? rule.borders.map((side, i) => side ?? base?.borders?.[i]) : base?.borders };
 }
 
 /** The largest key without spreading a huge iterator into arguments. */

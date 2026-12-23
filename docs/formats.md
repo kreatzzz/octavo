@@ -10,7 +10,7 @@ Every kind here has a generated test file in [`fixtures`](../fixtures/make.py), 
 |---|---|---|---|
 | PDF | Good. Dark pages, search, contents, passwords | Good. Search, contents, passwords | Highlight, draw, notes, sign, fill in forms, turn, move and delete pages |
 | Word: docx, docm, dotx | Good for text, tables, pictures, charts, headers and lists. Pages break in slightly different places than in Word. Text boxes, SmartArt and equations may be missing | Same | The words in a paragraph |
-| Excel: xlsx, xlsm, xltx | Good for values, number formats, colours, borders, merged cells, frozen panes, pictures and common charts. No conditional colours, pivot tables as last saved | Same | The value of a cell |
+| Excel: xlsx, xlsm, xltx | Good for values, number formats, colours, borders, merged cells, frozen panes, pictures, common charts and conditional colours, scales and bars. No icons in cells, pivot tables as last saved | Same | The value of a cell |
 | Older Excel: xls, xlsb | Simplified: values and column widths, few colours | Same | No |
 | PowerPoint: pptx, pptm, ppsx | Good. No animations, video or sound | Same | No |
 | Older Word and PowerPoint: doc, ppt | **Words only** | Shown by iOS itself. No search | No |
