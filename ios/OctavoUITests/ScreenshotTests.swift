@@ -81,8 +81,8 @@ final class ScreenshotTests: XCTestCase {
         search.buttons["Search"].firstMatch.tap()
         let field = search.textFields["Search"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText("octavo")
-        XCTAssertTrue(search.staticTexts.matching(NSPredicate(format: "label CONTAINS ' of '")).firstMatch.waitForExistence(timeout: 10))
+        type("octavo", in: search)
+        XCTAssertTrue(search.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 of '")).firstMatch.waitForExistence(timeout: 10))
         picture("pdf-search", wait: 1.5)
         search.buttons["Next"].firstMatch.tap()
         XCTAssertTrue(search.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 of '")).firstMatch.waitForExistence(timeout: 5), "goes to the next match")
@@ -209,7 +209,7 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertEqual(outcome(app), "reader-failed", name)
             let field = app.secureTextFields["Password"].firstMatch
             field.tap()
-            field.typeText("octavo\n")
+            type("octavo\n", in: app)
             XCTAssertTrue(app.descendants(matching: .any)["reader-ready"].firstMatch.waitForExistence(timeout: 30), name)
             picture("unlocked-\(name)", wait: 1.5)
         }
