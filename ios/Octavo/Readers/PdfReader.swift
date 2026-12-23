@@ -180,7 +180,7 @@ final class PdfReader: Reader {
 
     override func findStep(_ by: Int) {
         guard !hits.isEmpty else { return }
-        hits[hit].color = Self.match
+        if hit >= 0 { hits[hit].color = Self.match }
         hit = (hit + by + hits.count) % hits.count
         found = Found(current: hit + 1, count: hits.count)
         showHit()
