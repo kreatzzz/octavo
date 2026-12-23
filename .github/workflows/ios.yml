@@ -10,11 +10,21 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Each part builds the app again, which takes a minute, and saves far more by testing at the same time.
   build:
+    name: ${{ matrix.part }}
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: files, device: iPhone 17 Pro, tests: testEveryFile }
+          - { part: everyday, device: iPhone 17 Pro, tests: testChangesText testChangesWordAndSheet testSharesSavesAndPrints }
+          - { part: looks, device: iPhone 17 Pro, tests: testHomeAndControls testDark testLargeText }
+          - { part: ipad, device: iPad Pro 11-inch (M5), tests: testHomeAndControls testDark }
     env:
-      DEVICE: platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5
+      DEVICE: platform=iOS Simulator,name=${{ matrix.device }},OS=26.5
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -42,20 +52,12 @@ jobs:
           TEST_RUNNER_OCTAVO_SCREENS="$GITHUB_WORKSPACE/screens" TEST_RUNNER_OCTAVO_FIXTURES="$GITHUB_WORKSPACE/fixtures/out" \
           xcodebuild test-without-building -project Octavo.xcodeproj -scheme Octavo -destination "$DEVICE" \
             -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
+            $(printf -- '-only-testing:OctavoUITests/ScreenshotTests/%s ' ${{ matrix.tests }}) \
             2>&1 | tee test.log | grep -E "error:|Test Case|failed|TEST"
-      - name: Take a few pictures on an iPad
-        working-directory: ios
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/screens/ipad"
-          set -o pipefail
-          TEST_RUNNER_OCTAVO_SCREENS="$GITHUB_WORKSPACE/screens/ipad" TEST_RUNNER_OCTAVO_FIXTURES="$GITHUB_WORKSPACE/fixtures/out" \
-          xcodebuild test-without-building -project Octavo.xcodeproj -scheme Octavo -destination "platform=iOS Simulator,name=iPad Pro 11-inch (M5),OS=26.5" \
-            -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages -only-testing:OctavoUITests/ScreenshotTests/testDark -only-testing:OctavoUITests/ScreenshotTests/testHomeAndControls \
-            2>&1 | tee ipad.log | grep -E "error:|Test Case|failed|TEST"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ios-screens
+          name: ios-screens-${{ matrix.part }}
           path: |
             screens
             ios/*.log

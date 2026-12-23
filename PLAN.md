@@ -23,7 +23,7 @@ Reading the first iPhone screenshots, then the everyday tests (`EverydayTest.kt`
 
 - `renderers`: `bun test src` (formulas), `bun scripts/check.ts` (every format in a phone-sized Chromium, with screenshots, prints and edits in `screens/renderers`), then `uv run scripts/check_edits.py` (opens the edited files with python-docx and openpyxl).
 - `android`: device tests on an API 36 emulator in GitHub Actions. They open every fixture, edit, save, share and print through the screen. Screenshots are the `android-screens` artifact.
-- `ios`: UI tests on an iPhone 17 Pro simulator with iOS 26.5. Screenshots are the `ios-screens` artifact.
+- `ios`: UI tests on iPhone 17 Pro and iPad Pro simulators with iOS 26.5. Four jobs run side by side (files, everyday, looks, iPad), each with an `ios-screens-…` artifact.
 - Nothing has run on a real phone yet.
 
 ## Decisions
