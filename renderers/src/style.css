@@ -83,7 +83,10 @@ a {
     break-before: page;
   }
   .fitted {
-    zoom: var(--on-paper) !important;
+    width: auto !important;
+    margin: 0 !important;
+    transform: none !important;
+    zoom: var(--on-paper);
   }
   ::highlight(found),
   ::highlight(found-now) {
@@ -132,6 +135,9 @@ a {
 [data-kind="odp"],
 [data-kind="legacy"] {
   background: var(--canvas);
+}
+.fitted {
+  transform-origin: 0 0;
 }
 .paper {
   position: relative;

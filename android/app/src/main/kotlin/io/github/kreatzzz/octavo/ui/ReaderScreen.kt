@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -135,7 +136,7 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
                         when {
                             special != null -> HorizontalFloatingToolbar(true, expandedShadowElevation = 3.dp) { special() }
                             searching -> SearchBar(reader) { searching = false; reader.find("") }
-                            else -> Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                            else -> FlowRow(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                                 Dock(reader, app, wide, { searching = true }, { if (wide && it == Open.Contents) side = !side else open = it })
                                 if (!reader.editing) PlaceLabel(reader) { open = if (reader.outline.size == reader.place?.count && reader.outline.isNotEmpty()) Open.Contents else Open.Jump }
                             }

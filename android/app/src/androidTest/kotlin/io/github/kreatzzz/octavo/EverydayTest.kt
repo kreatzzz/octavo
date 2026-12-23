@@ -22,6 +22,18 @@ class EverydayTest : OnDevice() {
         return found
     }
 
+    /** A cell in the web page. The system hands its label over as text or as a description. */
+    private fun cell(label: String): UiObject2 {
+        val end = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < end) {
+            (device.findObject(By.desc(label)) ?: device.findObject(By.text(label)))?.let { return it }
+            Thread.sleep(200)
+        }
+        device.dumpWindowHierarchy(File(app.cacheDir, "window.xml"))
+        device.executeShellCommand("run-as ${app.packageName} cat cache/window.xml").chunked(3000).forEach { android.util.Log.i("OctavoWindow", it) }
+        throw AssertionError("no cell \"$label\"")
+    }
+
     private fun type(text: String) = device.executeShellCommand("input text $text")
 
     /** Replaces the original through the dialog, and waits for the saved file to be open again. */
@@ -70,15 +82,15 @@ class EverydayTest : OnDevice() {
         open("formulas.xlsx")
         tapTool("Edit")
         Thread.sleep(500)
-        device.wait(Until.findObject(By.desc("B1, 1200")), 10_000).click()
+        cell("B1, 1200").click()
         find("Change").click()
         Thread.sleep(1500)
         device.executeShellCommand("input keyevent KEYCODE_MOVE_END KEYCODE_DEL KEYCODE_DEL")
         picture("edit-sheet", 500)
         device.executeShellCommand("input keyevent KEYCODE_ENTER")
-        assertNotNull("the total follows", device.wait(Until.findObject(By.desc("B3, 30")), 5_000))
+        cell("B3, 30")
         replaceOriginal("formulas.xlsx")
-        assertNotNull(device.wait(Until.findObject(By.desc("B1, 12")), 10_000))
+        cell("B1, 12")
         back()
     }
 

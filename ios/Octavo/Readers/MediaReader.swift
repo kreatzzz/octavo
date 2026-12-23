@@ -2,7 +2,12 @@ import AVKit
 import SwiftUI
 
 final class MediaReader: Reader {
-    @ObservationIgnored private let player: AVPlayer
+    fileprivate let player: AVPlayer
+    fileprivate var length = 0.0
+    fileprivate var now = 0.0
+    fileprivate var playing = false
+    fileprivate var artist: String?
+    @ObservationIgnored private var clock: Any?
 
     override init(_ doc: OpenDoc) {
         player = AVPlayer(url: doc.file)
@@ -13,24 +18,49 @@ final class MediaReader: Reader {
                 failure = Failure(kind: .unsupported, text: "This device can’t play this file.")
                 return
             }
-            if let items = try? await asset.load(.commonMetadata), let name = items.first(where: { $0.commonKey == .commonKeyTitle }) {
-                title = try? await name.load(.stringValue)
+            if let items = try? await asset.load(.commonMetadata) {
+                if let name = items.first(where: { $0.commonKey == .commonKeyTitle }) { title = try? await name.load(.stringValue) }
+                if let name = items.first(where: { $0.commonKey == .commonKeyArtist }) { artist = try? await name.load(.stringValue) }
             }
+            length = (try? await asset.load(.duration))?.seconds ?? 0
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: doc.kind == "video" ? .moviePlayback : .default)
+            clock = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.now = time.seconds
+                    self.playing = self.player.timeControlStatus != .paused
+                }
+            }
             ready = true
             player.play()
+            playing = true
         }
     }
 
+    fileprivate func toggle() {
+        if playing { player.pause() } else {
+            if length > 0, now >= length - 0.3 { seek(0) }
+            player.play()
+        }
+        playing.toggle()
+    }
+
+    fileprivate func seek(_ seconds: Double) {
+        now = min(max(0, seconds), length)
+        player.seek(to: CMTime(seconds: now, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
     override func close() {
+        if let clock { player.removeTimeObserver(clock) }
+        clock = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    override func content(_ insets: EdgeInsets) -> AnyView { AnyView(Player(player: player)) }
+    override func content(_ insets: EdgeInsets) -> AnyView { doc.kind == "video" ? AnyView(Film(player: player)) : AnyView(Sound(reader: self).padding(insets)) }
 
-    private struct Player: UIViewControllerRepresentable {
+    private struct Film: UIViewControllerRepresentable {
         let player: AVPlayer
         func makeUIViewController(context: Context) -> AVPlayerViewController {
             let screen = AVPlayerViewController()
@@ -39,5 +69,47 @@ final class MediaReader: Reader {
             return screen
         }
         func updateUIViewController(_ screen: AVPlayerViewController, context: Context) {}
+    }
+}
+
+/// Sound has nothing to look at, so the name and the time are the page.
+private struct Sound: View {
+    let reader: MediaReader
+    @State private var held: Double?
+
+    var body: some View {
+        let shown = held ?? reader.now
+        VStack(alignment: .leading, spacing: 32) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(reader.title ?? reader.doc.name).font(.largeTitle)
+                if let artist = reader.artist { Text(artist).font(.title3).foregroundStyle(.secondary) }
+            }
+            VStack(spacing: 4) {
+                Slider(value: Binding(get: { shown }, set: { held = $0 }), in: 0...max(reader.length, 0.1)) { moving in
+                    if !moving, let to = held { reader.seek(to); held = nil }
+                }
+                .accessibilityLabel("Position")
+                .accessibilityValue("\(time(shown)) of \(time(reader.length))")
+                HStack { Text(time(shown)); Spacer(); Text(time(reader.length)) }
+                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit().accessibilityHidden(true)
+            }
+            GlassEffectContainer(spacing: 16) {
+                HStack(spacing: 16) {
+                    Button("Back 10 seconds", systemImage: "gobackward.10") { reader.seek(reader.now - 10) }.frame(width: 56, height: 56).glassEffect(.regular.interactive(), in: .circle)
+                    Button(reader.playing ? "Pause" : "Play", systemImage: reader.playing ? "pause.fill" : "play.fill") { reader.toggle() }
+                        .font(.title).contentTransition(.symbolEffect(.replace)).frame(width: 84, height: 84).glassEffect(.regular.interactive(), in: .circle)
+                    Button("Forward 10 seconds", systemImage: "goforward.10") { reader.seek(reader.now + 10) }.frame(width: 56, height: 56).glassEffect(.regular.interactive(), in: .circle)
+                }
+                .font(.title3).labelStyle(.iconOnly).buttonStyle(.plain)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func time(_ seconds: Double) -> String {
+        Duration.seconds(seconds.isFinite ? seconds : 0).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 }

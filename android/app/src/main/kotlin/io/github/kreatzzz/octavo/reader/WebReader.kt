@@ -137,7 +137,7 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
                 }
                 failure = reason to message.getString("detail")
             }
-            "place" -> place = Place(message.getString("label"), message.getDouble("fraction").toFloat(), message.getInt("index"), message.getInt("count"))
+            "place" -> place = Place(message.getString("label"), message.optDouble("fraction", 0.0).toFloat(), message.getInt("index"), message.getInt("count"))
             "found" -> found = Found(message.getInt("current"), message.getInt("count"))
             "tap" -> if (!editing) controls = !controls
             "link" -> link = message.getString("url")

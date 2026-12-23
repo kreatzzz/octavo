@@ -69,7 +69,7 @@ final class PdfReader: Reader {
         }
         failure = nil
         title = (document.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if title?.isEmpty == true { title = nil }
+        if title?.isEmpty == true || title?.lowercased() == "untitled" { title = nil }
         if let root = document.outlineRoot { outline = flatten(root, 0) }
         let signed = (0..<min(document.pageCount, 50)).contains { document.page(at: $0)?.annotations.contains { $0.widgetFieldType == .signature && $0.widgetStringValue != nil } ?? false }
         if document.isEncrypted { notes.append("This file is locked with a password.") }

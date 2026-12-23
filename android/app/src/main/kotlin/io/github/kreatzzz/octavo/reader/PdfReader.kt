@@ -153,7 +153,7 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     sizes = List(count) { first }
                     outline = list
-                    title = name
+                    title = name?.takeUnless { it.equals("untitled", true) }
                     notes = about
                     can = Abilities(search = true, edit = fillable, print = printable, darkPages = true, pages = true)
                     failure = null

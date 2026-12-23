@@ -91,7 +91,7 @@ private fun Line(entry: Entry, library: Library, onOpen: (Entry) -> Unit, onShar
     var menu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val size = if (entry.size > 0) Formatter.formatShortFileSize(context, entry.size) else null
-    val opened = DateUtils.getRelativeTimeSpanString(entry.opened, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+    val opened = if (System.currentTimeMillis() - entry.opened < DateUtils.MINUTE_IN_MILLIS) "just now" else DateUtils.getRelativeTimeSpanString(entry.opened, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
     Box(modifier) {
         Leader(
             entry.name, entry.place, listOfNotNull(library.formats.nameOf(entry.kind), size, opened).joinToString(", "),

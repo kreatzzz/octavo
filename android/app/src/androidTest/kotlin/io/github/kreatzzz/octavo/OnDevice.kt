@@ -60,12 +60,14 @@ abstract class OnDevice {
     protected fun picture(name: String, wait: Long = 700) {
         Thread.sleep(wait)
         device.executeShellCommand("mkdir -p /sdcard/Pictures/octavo")
-        device.executeShellCommand("screencap -p /sdcard/Pictures/octavo/$name.png")
+        device.executeShellCommand("screencap -p /sdcard/Pictures/octavo/${name.replace(Regex("[ ,]+"), "-")}.png")
     }
 
     protected fun back() = onMain { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().firstOrNull()?.back() }
 
-    protected fun activityFront() = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().first().front!!
+    /** The open document, also while a system screen covers the app. */
+    protected fun activityFront(): Reader = listOf(Stage.RESUMED, Stage.STARTED, Stage.PAUSED, Stage.STOPPED)
+        .flatMap { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(it) }.filterIsInstance<MainActivity>().firstNotNullOf { it.front }
 
     protected fun tapTool(label: String) {
         val tool = device.wait(Until.findObject(By.desc(label)), 8_000)

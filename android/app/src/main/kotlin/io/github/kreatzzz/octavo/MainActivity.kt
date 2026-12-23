@@ -190,7 +190,7 @@ class MainActivity : ComponentActivity(), Octavo {
     }
 
     override fun canReplace(reader: Reader) = !reader.doc.inArchive && reader.doc.uri.scheme == "content" &&
-        checkCallingOrSelfUriPermission(reader.doc.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        (reader.doc.uri.authority == "$packageName.files" || checkCallingOrSelfUriPermission(reader.doc.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED)
 
     override fun replace(reader: Reader) {
         saving = reader

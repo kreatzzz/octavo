@@ -53,7 +53,9 @@ export const open: Opener = async ({ bytes, name, request }, root) => {
     send({ type: "link", url: (event as CustomEvent<{ href_: string }>).detail.href_ });
   });
   view.addEventListener("relocate", (event) => {
-    const { fraction = 0 } = (event as CustomEvent<Location>).detail;
+    const { fraction } = (event as CustomEvent<Location>).detail;
+    // While a chapter is still being laid out the reader can't say where it is.
+    if (fraction === undefined || !Number.isFinite(fraction)) return;
     send({ type: "place", index: 0, count: 0, label: `${Math.round(fraction * 100)}%`, fraction });
   });
   await view.goToFraction(request.fraction ?? 0);
