@@ -158,35 +158,46 @@ struct PagesSheet: View {
 }
 
 /// Marks, notes and signatures, as glass over the page.
-struct PdfTools: View {
+struct PdfTools: ToolbarContent {
+    @Bindable var reader: PdfReader
+
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .bottomBar) {
+            if reader.chosen != nil {
+                button("Delete", "trash", false) { reader.deleteChosen() }
+                button("Leave it", "xmark", false) { reader.chosen = nil }
+            } else {
+                button("Highlight", "highlighter", reader.tool == .highlight) { toggle(.highlight) }
+                button("Draw", "pencil.tip", reader.tool == .draw) { toggle(.draw) }
+                button("Add a note", "note.text", reader.tool == .note) { toggle(.note) }
+                button("Sign", "signature", reader.tool == .sign) { toggle(.sign); if reader.tool == .sign, !PdfReader.hasSignature { reader.signing = true } }
+            }
+        }
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+        ToolbarItem(placement: .bottomBar) { button("Undo", "arrow.uturn.backward", false) { reader.undo() }.disabled(!reader.canUndo) }
+    }
+
+    private func toggle(_ tool: PdfTool) { reader.tool = reader.tool == tool ? nil : tool }
+
+    private func button(_ name: String, _ icon: String, _ on: Bool, _ run: @escaping () -> Void) -> some View {
+        Button(name, systemImage: icon, action: run).tint(on ? Color.accentColor : .primary).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// What goes with the picked tool: its colours, or what to do next. Also shows a note that was tapped while reading.
+struct PdfOptions: View {
     @Bindable var reader: PdfReader
     private let inks: [(String, UIColor)] = [("Black", UIColor(white: 0.11, alpha: 1)), ("Blue", UIColor(red: 0.04, green: 0.36, blue: 0.83, alpha: 1)), ("Red", UIColor(red: 0.84, green: 0, blue: 0.08, alpha: 1)), ("Green", UIColor(red: 0.12, green: 0.56, blue: 0.24, alpha: 1))]
     private let markers: [(String, UIColor)] = [("Yellow", UIColor(red: 1, green: 0.88, blue: 0.3, alpha: 1)), ("Green", UIColor(red: 0.66, green: 0.94, blue: 0.63, alpha: 1)), ("Blue", UIColor(red: 0.65, green: 0.85, blue: 1, alpha: 1)), ("Pink", UIColor(red: 1, green: 0.72, blue: 0.86, alpha: 1))]
 
     var body: some View {
-        GlassEffectContainer(spacing: 10) {
-            VStack(spacing: 10) {
-                switch reader.tool {
-                case .highlight: swatches(markers, $reader.marker)
-                case .draw: swatches(inks, $reader.ink)
-                case .note: hint("Tap where the note should go")
-                case .sign: HStack { Text("Tap where to sign"); Button("Draw again") { reader.signing = true }.tint(.accentColor) }.font(.subheadline).padding(.horizontal, 18).frame(minHeight: 44).glassEffect(in: .capsule)
-                case nil: EmptyView()
-                }
-                HStack(spacing: 2) {
-                    if reader.chosen != nil {
-                        button("Delete", "trash", false) { reader.deleteChosen() }
-                        button("Leave it", "xmark", false) { reader.chosen = nil }
-                    } else {
-                        button("Highlight", "highlighter", reader.tool == .highlight) { toggle(.highlight) }
-                        button("Draw", "pencil.tip", reader.tool == .draw) { toggle(.draw) }
-                        button("Add a note", "note.text", reader.tool == .note) { toggle(.note) }
-                        button("Sign", "signature", reader.tool == .sign) { toggle(.sign); if reader.tool == .sign, !PdfReader.hasSignature { reader.signing = true } }
-                        button("Undo", "arrow.uturn.backward", false) { reader.undo() }.disabled(!reader.canUndo).opacity(reader.canUndo ? 1 : 0.35)
-                    }
-                }
-                .padding(.horizontal, 6)
-                .glassEffect(.regular.interactive(), in: .capsule)
+        Group {
+            switch reader.tool {
+            case .highlight: swatches(markers, $reader.marker)
+            case .draw: swatches(inks, $reader.ink)
+            case .note: hint("Tap where the note should go")
+            case .sign: HStack { Text("Tap where to sign"); Button("Draw again") { reader.signing = true }.tint(.accentColor) }.font(.subheadline).padding(.horizontal, 18).frame(minHeight: 44).glassEffect(in: .capsule)
+            case nil: Color.clear.frame(height: 0)
             }
         }
         .padding(.bottom, 12)
@@ -194,14 +205,7 @@ struct PdfTools: View {
         .sheet(isPresented: $reader.signing) { SignatureSheet { reader.tool = .sign } }
     }
 
-    private func toggle(_ tool: PdfTool) { reader.tool = reader.tool == tool ? nil : tool }
     private func hint(_ text: String) -> some View { Text(text).font(.subheadline).padding(.horizontal, 18).frame(minHeight: 44).glassEffect(in: .capsule) }
-
-    private func button(_ name: String, _ icon: String, _ on: Bool, _ run: @escaping () -> Void) -> some View {
-        Button(name, systemImage: icon, action: run).labelStyle(.iconOnly).font(.title3).frame(width: 52, height: 52)
-            .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-            .accessibilityAddTraits(on ? .isSelected : [])
-    }
 
     private func swatches(_ all: [(String, UIColor)], _ now: Binding<UIColor>) -> some View {
         HStack(spacing: 0) {

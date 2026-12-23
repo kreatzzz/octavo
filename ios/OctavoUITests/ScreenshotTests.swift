@@ -77,6 +77,8 @@ final class ScreenshotTests: XCTestCase {
         field.typeText("octavo")
         XCTAssertTrue(search.staticTexts.matching(NSPredicate(format: "label CONTAINS ' of '")).firstMatch.waitForExistence(timeout: 10))
         picture("pdf-search", wait: 1.5)
+        search.buttons["Next"].firstMatch.tap()
+        XCTAssertTrue(search.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 of '")).firstMatch.waitForExistence(timeout: 5), "goes to the next match")
 
         let edit = try open("octavo.pdf")
         XCTAssertEqual(outcome(edit), "reader-ready")

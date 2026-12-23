@@ -16,6 +16,9 @@ struct ReaderView: View {
     @State private var insets = EdgeInsets()
     @State private var size = CGSize.zero
 
+    /// Search and text editing put their own controls at the bottom. The bar then has to be empty as well as
+    /// hidden, because on iPad a hidden one still catches taps.
+    private var hasBar: Bool { !searching && reader.failure == nil && (!reader.editing || reader is PdfReader) }
     private var shown: Bool { reader.controls || reader.editing || reader.failure != nil }
 
     var body: some View {
@@ -30,14 +33,14 @@ struct ReaderView: View {
         .overlay { if !reader.ready && reader.failure == nil { Waiting() } }
         .overlay(alignment: .bottom) {
             if searching { SearchBar(reader: reader) { searching = false; reader.find("") } }
-            else if let pdf = reader as? PdfReader, reader.editing { PdfTools(reader: pdf) }
+            else if let pdf = reader as? PdfReader { PdfOptions(reader: pdf) }
         }
         .navigationTitle(reader.title ?? reader.doc.name)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(reader.dirty || reader.editing)
         .toolbar { bar }
         .toolbar(shown ? .visible : .hidden, for: .navigationBar)
-        .toolbar(shown && !searching && !reader.editing && reader.failure == nil ? .visible : .hidden, for: .bottomBar)
+        .toolbar(shown && hasBar ? .visible : .hidden, for: .bottomBar)
         .statusBarHidden(!shown)
         .animation(.smooth(duration: 0.25), value: shown)
         .inspector(isPresented: $contents) {
@@ -91,6 +94,11 @@ struct ReaderView: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Shows details")
         }
+        if hasBar { if let pdf = reader as? PdfReader, reader.editing { PdfTools(reader: pdf) } else { dock } }
+    }
+
+    @ToolbarContentBuilder
+    private var dock: some ToolbarContent {
         ToolbarItemGroup(placement: .bottomBar) {
             if !reader.outline.isEmpty { Button("Contents", systemImage: "list.bullet") { contents.toggle() } }
             if reader.can.search { Button("Search", systemImage: "magnifyingglass") { searching = true } }
