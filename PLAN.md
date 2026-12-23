@@ -17,7 +17,15 @@ This file is the working state. Read it first when picking the work up again.
 
 ## Now
 
-Reading the first iPhone screenshots, then the everyday tests (`EverydayTest.kt`) on Android, then the first pre-release.
+- Android: all 15 device tests pass. First pre-release goes out as `v0.1.0`.
+- iPhone: every file opens, and editing, sharing, saving and printing pass. Waiting for GitHub to have Macs free to check dark mode, large text, passwords and the iPad.
+
+## Next, in rough order
+
+1. Try it on real phones, with real documents. Everything so far is emulators and generated files.
+2. TalkBack and VoiceOver by hand.
+3. Passwords for older Office files (doc, xls, ppt) and OpenDocument.
+4. Subtitles in files of their own, conditional colours in Excel, comments in Word.
 
 ## How it is tested
 
@@ -42,6 +50,8 @@ Reading the first iPhone screenshots, then the everyday tests (`EverydayTest.kt`
 - **Older .doc and .ppt** show words only on Android. Doing better needs a layout engine the size of LibreOffice. iOS draws them itself.
 - **RAR is left out.** The only decoders have a licence that doesn't fit, or need native code of doubtful safety.
 - **Printing** goes through the page: it lays out the whole sheet or every slide first, since the screen only holds what is visible.
+- **Office files with a password** open for reading only. Saving would write them without their password. MuPDF's `needsPassword` must be called once only: it tries an empty password and so forgets the right key.
+- **Macs are scarce** on GitHub at times. The release therefore publishes the APK first and adds the iPhone file when it is ready.
 - **Signing key** for Android is kept outside the repo and reaches the release workflow as two secrets, `OCTAVO_KEYSTORE_BASE64` and `OCTAVO_KEYSTORE_PASSWORD`.
 
 ## Releasing
