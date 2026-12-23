@@ -26,6 +26,8 @@ class EverydayTest : OnDevice() {
     private fun cell(label: String): UiObject2 {
         val end = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < end) {
+            // Otherwise the test can keep seeing the page as it was before it had cells.
+            if (android.os.Build.VERSION.SDK_INT >= 34) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
             (device.findObject(By.desc(label)) ?: device.findObject(By.text(label)))?.let { return it }
             Thread.sleep(200)
         }

@@ -26,7 +26,7 @@ class OpenFilesTest : OnDevice() {
             runCatching {
                 val reader = open(name)
                 val failure = onMain { reader.failure }
-                picture(name, if (reader.doc.kind in setOf("slides", "ebook", "video")) 1800 else 700)
+                picture(name, if (reader.doc.kind in setOf("slides", "ebook", "video") || "chart" in name) 1800 else 700)
                 val expected = broken[name]
                 if (expected == null && failure != null && "damaged" !in name) problems += "$name: ${failure.first} ${failure.second}"
                 if (expected != null && failure?.first != expected) problems += "$name: expected $expected, got ${failure?.first}"
