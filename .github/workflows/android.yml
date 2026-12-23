@@ -11,8 +11,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    name: ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
+    # Two emulators side by side take half as long.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: files, tests: OpenFilesTest }
+          - { part: changes, tests: "EverydayTest,io.github.kreatzzz.octavo.PdfEditTest" }
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -27,6 +35,7 @@ jobs:
       - run: ./gradlew assembleDebug assembleDebugAndroidTest testDebugUnitTest
         working-directory: android
       - uses: actions/upload-artifact@v7
+        if: matrix.part == 'files'
         with:
           name: octavo-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
@@ -46,10 +55,10 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash android/ci/screens.sh
+          script: bash android/ci/screens.sh io.github.kreatzzz.octavo.${{ matrix.tests }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: android-screens
+          name: android-screens-${{ matrix.part }}
           path: screens
           retention-days: 14
