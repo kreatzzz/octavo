@@ -85,7 +85,8 @@ class EverydayTest : OnDevice() {
         cell("B1, 1200").click()
         find("Change").click()
         Thread.sleep(1500)
-        device.executeShellCommand("input keyevent KEYCODE_MOVE_END KEYCODE_DEL KEYCODE_DEL")
+        // The old value starts out selected.
+        type("12")
         picture("edit-sheet", 500)
         device.executeShellCommand("input keyevent KEYCODE_ENTER")
         cell("B3, 30")
@@ -118,8 +119,9 @@ class EverydayTest : OnDevice() {
         device.pressBack()
         assertTrue(device.wait(Until.hasObject(By.desc("More").pkg(app.packageName)), 10_000))
         Thread.sleep(500)
+        back()
         for (name in listOf("budget.xlsx", "slides.pptx", "history.docx", "octavo.pdf")) {
-            if (onMain { activityFront().doc.name } != name) open(name)
+            open(name)
             tapTool("More")
             find("Print").click()
             assertTrue("$name reaches the print screen", device.wait(Until.hasObject(By.pkg("com.android.printspooler")), 20_000))

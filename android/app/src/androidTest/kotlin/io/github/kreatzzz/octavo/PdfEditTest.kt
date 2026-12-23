@@ -46,6 +46,18 @@ class PdfEditTest {
     private fun <T> read(file: File, use: (PDFDocument) -> T): T = (Document.openDocument(file.path) as PDFDocument).let { doc -> use(doc).also { doc.destroy() } }
 
     @Test
+    fun findsEveryWord() {
+        edited { reader ->
+            for ((query, count) in listOf("octavo" to 96, "OCTÁVO" to 96, "nothing like this" to 0)) {
+                reader.find(query)
+                withTimeout(20_000) { while (reader.found == null) delay(50) }
+                delay(1500)
+                assertEquals(query, count, reader.found!!.count)
+            }
+        }
+    }
+
+    @Test
     fun highlightIsAddedAfterTheOriginal() {
         val (before, file) = edited { reader ->
             val text = withContext(reader.engine) { reader.page(0).toStructuredText().highlight(Point(0f, 0f), Point(400f, 300f)).toList() }

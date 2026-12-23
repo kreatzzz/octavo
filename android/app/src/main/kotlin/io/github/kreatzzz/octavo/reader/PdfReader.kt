@@ -304,7 +304,7 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
             delay(150)
             val all = ArrayList<Hit>()
             for (index in sizes.indices) {
-                val here = withContext(engine) { runCatching { text(index).search(query).orEmpty().map { Hit(index, it.toList()) } }.getOrDefault(emptyList()) }
+                val here = withContext(engine) { runCatching { PdfSearch(text(index)).find(query).map { Hit(index, it) } }.getOrDefault(emptyList()) }
                 if (!isActive) return@launch
                 if (here.isEmpty()) continue
                 all += here
