@@ -348,11 +348,11 @@ export class Grid {
     const value = el("div", { className: "value", textContent: cell?.formula ? `=${cell.formula}` : (cell?.text ?? "") });
     if (!value.textContent) value.append(el("span", { className: "none", textContent: "Empty" }));
     this.bar.replaceChildren(ref, value);
-    if (cell?.formula) value.append(el("span", { className: "none", textContent: `  ${cell.text}` }));
+    if (cell?.formula) value.append(el("span", { className: "none", textContent: `  ${cell.text || "saved without a result"}` }));
     if (cell?.link) this.bar.append(el("a", { href: cell.link, textContent: "Open link" }));
     if (this.editing) {
       if (this.table.canEdit?.(row, col)) this.bar.append(el("button", { textContent: "Change", onclick: () => this.edit() }));
-      else if (cell?.formula) this.bar.append(el("span", { className: "none", textContent: "Calculated. It updates when a spreadsheet app opens the file." }));
+      else if (cell?.formula) this.bar.append(el("span", { className: "none", textContent: "Calculated" }));
     }
   }
 

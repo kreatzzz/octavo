@@ -37,7 +37,9 @@ export type ToHost =
   | { type: "tap" }
   | { type: "link"; url: string }
   | { type: "dirty"; dirty: boolean }
-  | { type: "saved"; part: string; last: boolean };
+  | { type: "saved"; part: string; last: boolean }
+  /** The page is ready for the system's print dialog. */
+  | { type: "printable" };
 
 export type OpenRequest = {
   url: string;
@@ -60,7 +62,8 @@ export type FromHost =
   | { type: "goTo"; id: string }
   | { type: "goToIndex"; index: number }
   | { type: "edit"; on: boolean }
-  | { type: "save" };
+  | { type: "save" }
+  | { type: "print" };
 
 declare global {
   interface Window {

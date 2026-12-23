@@ -74,7 +74,7 @@ class Reader: Identifiable, Hashable {
     func setEditing(_ on: Bool) { editing = on }
     /// The document with its changes, as a file to share or save.
     func current() async throws -> URL { doc.file }
-    func printing() -> UIPrintInteractionController? { nil }
+    func printing() async -> UIPrintInteractionController? { nil }
     func close() {}
     /// The document, edge to edge. `insets` is the space the floating controls cover.
     func content(_ insets: EdgeInsets) -> AnyView { AnyView(EmptyView()) }

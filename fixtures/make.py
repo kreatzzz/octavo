@@ -1,12 +1,12 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["python-docx", "openpyxl", "python-pptx", "odfpy", "reportlab", "pikepdf", "pillow", "pillow-heif", "xlwt", "psd-tools", "numpy", "pillow-jxl-plugin", "msoffcrypto-tool"]
+# dependencies = ["python-docx", "openpyxl", "python-pptx", "odfpy", "reportlab", "pikepdf", "pillow", "pillow-heif", "xlwt", "psd-tools", "numpy", "pillow-jxl-plugin", "msoffcrypto-tool", "imageio-ffmpeg", "py7zr"]
 # ///
 """Makes every test file Octavo is checked with, so nothing here needs a licence of its own.
 
     cd fixtures && uv run make.py
 """
-import datetime, io, json, os, random, sqlite3, struct, tarfile, wave, zipfile, math
+import datetime, io, json, os, random, shutil, sqlite3, struct, subprocess, tarfile, wave, zipfile, math
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -198,6 +198,14 @@ def sheets():
         big.append([row * col for col in range(1, 21)])
     book.create_sheet("Hidden").sheet_state = "hidden"
     book.save(OUT / "budget.xlsx")
+    # Saved without results, as many tools do. One function is unknown to Octavo, and what depends on it must stay blank.
+    book = openpyxl.Workbook()
+    ws = book.active
+    for row in [["Copies", 1200], ["Price", 2.5], ["Income", "=B1*B2"], ["With tax", "=B3*(1+Tax)"], ["Unknown", "=BESSELI(1.5,1)"], ["Depends on it", "=B5+B3"], ["Verdict", '=IF(B4>3000,"Print more","Wait")']]:
+        ws.append(row)
+    book.defined_names["Tax"] = openpyxl.workbook.defined_name.DefinedName("Tax", attr_text="Rates!$A$1")
+    book.create_sheet("Rates")["A1"] = 0.09
+    book.save(OUT / "formulas.xlsx")
     old = xlwt.Workbook()
     sheet = old.add_sheet("Old")
     for row in range(40):
@@ -429,6 +437,13 @@ def archives():
     with tarfile.open(OUT / "bundle.tar.gz", "w:gz") as t:
         t.add(OUT / "readme.md", "docs/readme.md")
         t.add(OUT / "photo.jpg", "photo.jpg")
+    with tarfile.open(OUT / "bundle.tar.xz", "w:xz") as t:
+        t.add(OUT / "readme.md", "docs/readme.md")
+    import py7zr
+
+    with py7zr.SevenZipFile(OUT / "bundle.7z", "w") as z:
+        z.write(OUT / "readme.md", "docs/readme.md")
+        z.write(OUT / "photo.jpg", "photo.jpg")
     data = (OUT / "bundle.zip").read_bytes()
     (OUT / "damaged.zip").write_bytes(data[: len(data) // 2])
     docx = (OUT / "history.docx").read_bytes()
@@ -462,6 +477,13 @@ def others():
     with wave.open(str(OUT / "tone.wav"), "wb") as w:
         w.setparams((1, 2, 22050, 0, "NONE", ""))
         w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(i * (0.06 + i / 4e6)))) for i in range(22050 * 8)))
+    import imageio_ffmpeg
+
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=6", "-i", OUT / "tone.wav",
+                    "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-movflags", "+faststart", OUT / "clip.mp4"], check=True)
+    # LibreOffice made these from history.docx and slides.pptx. No Python library writes them.
+    for made in (Path(__file__).parent / "made").iterdir():
+        shutil.copy(made, OUT)
     (OUT / "font.ttf").write_bytes((Path(__file__).parent.parent / "android/app/src/main/res/font/google_sans_flex.ttf").read_bytes())
 
 

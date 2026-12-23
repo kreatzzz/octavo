@@ -1,7 +1,7 @@
 import { PptxViewer, RECOMMENDED_ZIP_LIMITS } from "@aiden0z/pptx-renderer";
 import { send } from "../host";
 import { Zip, attr, children, descendants, isLockedOffice, relations } from "../lib/zip";
-import { OpenError, type Opener, el, setPinchZoom } from "../view";
+import { OpenError, type Opener, PAGE_WIDTH, el, setPinchZoom } from "../view";
 
 export const open: Opener = async ({ bytes }, root) => {
   if (isLockedOffice(bytes)) throw new OpenError("password", "This presentation is locked with a password.");
@@ -50,6 +50,16 @@ export const open: Opener = async ({ bytes }, root) => {
     outline: titles.map((slide, i) => ({ id: String(i), title: slide.title || `Slide ${i + 1}`, level: 0 })),
     notes,
     ownPlace: true,
+    print: () => {
+      const pages = el("div");
+      for (let i = 0; i < viewer.slideCount; i++) {
+        const scale = PAGE_WIDTH / viewer.slideWidth;
+        const page = el("div", { className: "print-slide", style: `width:${PAGE_WIDTH}px;height:${viewer.slideHeight * scale}px` });
+        pages.append(page);
+        viewer.renderSlideToContainer(i, page, scale);
+      }
+      return pages;
+    },
     goTo: (id) => void viewer.goToSlide(Number(id), { block: "start" }).then(place),
     goToIndex: (index) => void viewer.goToSlide(index, { block: "start" }).then(place),
     find: (query) => {

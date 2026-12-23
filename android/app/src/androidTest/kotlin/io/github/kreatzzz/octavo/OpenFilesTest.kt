@@ -1,78 +1,21 @@
 package io.github.kreatzzz.octavo
 
 import android.content.Intent
-import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import io.github.kreatzzz.octavo.reader.Failure
 import io.github.kreatzzz.octavo.reader.PdfReader
 import io.github.kreatzzz.octavo.reader.Reader
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
 /** Opens every generated file the way another app would, and takes a picture of each. */
 @RunWith(AndroidJUnit4::class)
-class OpenFilesTest {
-    private val tools = InstrumentationRegistry.getInstrumentation()
-    private val app = tools.targetContext
-    private val device = UiDevice.getInstance(tools)
-
-    @Before
-    fun awake() {
-        device.wakeUp()
-        device.executeShellCommand("wm dismiss-keyguard")
-    }
-
-    private fun <T> onMain(block: () -> T): T {
-        var result: T? = null
-        tools.runOnMainSync { result = block() }
-        @Suppress("UNCHECKED_CAST")
-        return result as T
-    }
-
-    private fun activity(): MainActivity? = onMain { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().firstOrNull() }
-
-    private fun send(name: String, type: String? = null) {
-        val file = File(app.cacheDir, "share/$name").apply { parentFile!!.mkdirs() }
-        tools.context.assets.open(name).use { from -> file.outputStream().use { from.copyTo(it) } }
-        val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
-        app.startActivity(
-            Intent(Intent.ACTION_VIEW).setClass(app, MainActivity::class.java).setDataAndType(uri, type ?: app.contentResolver.getType(uri))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
-        )
-    }
-
-    /** Waits for the file to be open, or to have said why it can't be. */
-    private fun open(name: String): Reader {
-        send(name)
-        val end = System.currentTimeMillis() + 30_000
-        while (System.currentTimeMillis() < end) {
-            val reader = activity()?.let { onMain { it.front } }
-            if (reader != null && reader.doc.name == name && onMain { reader.ready || reader.failure != null }) return reader
-            Thread.sleep(100)
-        }
-        picture("stuck-$name")
-        throw AssertionError("$name did not open in 30 seconds")
-    }
-
-    private fun picture(name: String, wait: Long = 700) {
-        Thread.sleep(wait)
-        device.executeShellCommand("mkdir -p /sdcard/Pictures/octavo")
-        device.executeShellCommand("screencap -p /sdcard/Pictures/octavo/$name.png")
-    }
-
-    private fun back() = onMain { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().firstOrNull()?.back() }
-
+class OpenFilesTest : OnDevice() {
     @Test
     fun everyFile() {
         val broken = mapOf("damaged.docx" to Failure.Damaged, "locked.docx" to Failure.Password, "locked.xlsx" to Failure.Password, "locked.pdf" to Failure.Password, "empty.txt" to Failure.Empty, "mystery.qqq" to Failure.Unsupported)
@@ -129,15 +72,6 @@ class OpenFilesTest {
         assertTrue(device.wait(Until.hasObject(By.text("Save a copy")), 5_000))
         picture("pdf-save")
         device.findObject(By.text("Leave without saving")).click()
-    }
-
-    private fun activityFront() = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().first().front!!
-
-    private fun tapTool(label: String) {
-        val tool = device.wait(Until.findObject(By.desc(label)), 8_000)
-        assertNotNull("no \"$label\" control", tool)
-        tool.click()
-        device.waitForIdle(1000)
     }
 
     @Test

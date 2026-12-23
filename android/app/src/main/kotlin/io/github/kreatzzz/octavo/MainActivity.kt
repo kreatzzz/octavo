@@ -205,7 +205,9 @@ class MainActivity : ComponentActivity(), Octavo {
         reader.save(finished)
         withContext(Dispatchers.IO) {
             // "wt" empties the target first. Without it a shorter file would keep the old one's tail.
-            contentResolver.openOutputStream(target, "wt")!!.use { to -> finished.inputStream().use { it.copyTo(to) } }
+            fun put(from: File) = contentResolver.openOutputStream(target, "wt")!!.use { to -> from.inputStream().use { it.copyTo(to) } }
+            // If replacing the original stops halfway, put back the version that was opened.
+            runCatching { put(finished) }.onFailure { if (target == reader.doc.uri) reader.doc.file?.let(::put) }.getOrThrow()
             finished.delete()
         }
         toast("Saved")

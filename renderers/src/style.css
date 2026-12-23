@@ -48,10 +48,70 @@ a {
     animation: none !important;
   }
 }
+#print {
+  display: none;
+}
 @media print {
-  #root {
-    padding: 0;
+  :root {
+    --surface: #fff !important;
+    --canvas: #fff !important;
+    --ink: #000 !important;
+    --ink2: #555 !important;
+    color-scheme: light;
   }
+  html,
+  body {
+    background: #fff !important;
+  }
+  #root {
+    padding: 0 !important;
+  }
+  .dark .lines * {
+    color: #000 !important;
+  }
+  .paper {
+    margin: 0 !important;
+    box-shadow: none !important;
+  }
+  .paper + .paper {
+    break-before: page;
+  }
+  .fitted {
+    zoom: var(--on-paper) !important;
+  }
+  ::highlight(found),
+  ::highlight(found-now) {
+    background: none;
+  }
+  .lines * {
+    content-visibility: visible !important;
+  }
+  #print {
+    display: block;
+  }
+  #root:has(~ #print) {
+    display: none;
+  }
+}
+.print-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: #000;
+  font-size: 14.67px;
+}
+.print-table :is(td, th) {
+  padding: 1px 3px;
+  text-align: left;
+}
+.print-table tr {
+  break-inside: avoid;
+}
+.print-slide {
+  overflow: hidden;
+  break-inside: avoid;
+  margin-bottom: 24px;
+  outline: 1px solid #ccc;
+  outline-offset: -1px;
 }
 
 /* Documents with their own paper: grey canvas, white sheets with square corners. */

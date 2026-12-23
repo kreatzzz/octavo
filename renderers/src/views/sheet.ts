@@ -1,6 +1,7 @@
 import { read, utils, type WorkSheet } from "xlsx";
 import { send } from "../host";
 import { Grid } from "../lib/grid";
+import { printTable } from "../lib/printTable";
 import type { Table } from "../lib/table";
 import { decodeText } from "../lib/text";
 import { Workbook } from "../lib/xlsx";
@@ -86,6 +87,7 @@ export function showTables(root: HTMLElement, tables: (Table | { name: string })
     goToIndex: show,
     restore: (fraction) => show(Math.min(tables.length - 1, Math.round(fraction * tables.length))),
     setEditing: (on) => grid.setEditing(on),
+    print: () => printTable(load(current)),
     save: editing && (async () => editing.save()),
     find: (query) => {
       const needle = query.toLocaleLowerCase();

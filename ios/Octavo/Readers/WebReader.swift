@@ -12,6 +12,7 @@ final class WebReader: Reader {
     @ObservationIgnored private let bridge = Bridge()
     @ObservationIgnored private var opened = false
     @ObservationIgnored private var parts = Data()
+    @ObservationIgnored private var printable: CheckedContinuation<Void, Never>?
     @ObservationIgnored private var saving: CheckedContinuation<Data, Error>?
     private var pageReady = false
 
@@ -99,6 +100,9 @@ final class WebReader: Reader {
                 saving = nil
                 parts = Data()
             }
+        case "printable":
+            printable?.resume()
+            printable = nil
         default: break
         }
     }
@@ -107,6 +111,8 @@ final class WebReader: Reader {
         failure = Failure(kind: .tooBig, text: "This file needs more memory than there is.")
         saving?.resume(throwing: Problem("The document stopped."))
         saving = nil
+        printable?.resume()
+        printable = nil
     }
 
     private func tell(_ type: String, _ fields: [String: Any] = [:]) {
@@ -137,7 +143,12 @@ final class WebReader: Reader {
         return url
     }
 
-    override func printing() -> UIPrintInteractionController? {
+    override func printing() async -> UIPrintInteractionController? {
+        // The page first lays out what isn't on screen: the rest of a sheet, or every slide.
+        await withCheckedContinuation { next in
+            printable = next
+            tell("print")
+        }
         let print = UIPrintInteractionController.shared
         print.printFormatter = web.viewPrintFormatter()
         return print

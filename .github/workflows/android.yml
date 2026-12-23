@@ -22,7 +22,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv run -q make.py
         working-directory: fixtures
-      - run: bun install --frozen-lockfile && bun run build
+      - run: bun install --frozen-lockfile && bun run typecheck && bun test src && bun run build
         working-directory: renderers
       - run: ./gradlew assembleDebug assembleDebugAndroidTest testDebugUnitTest
         working-directory: android

@@ -1,7 +1,7 @@
 // Opens one document per page load. The native app loads this page, waits for `ready`, then sends `open`.
 import { type FromHost, type OpenRequest, type Theme, send, sendFile } from "./host";
 import { Finder } from "./lib/finder";
-import { OpenError, type Opener, type View } from "./view";
+import { OpenError, type Opener, type View, el } from "./view";
 
 const openers: Record<string, () => Promise<{ open: Opener }>> = {
   word: () => import("./views/word"),
@@ -130,6 +130,12 @@ async function receive(message: FromHost) {
       return root.querySelectorAll("[data-page]")[message.index]?.scrollIntoView({ block: "start" });
     case "edit":
       return view.setEditing?.(message.on);
+    case "print":
+      document.querySelectorAll("#print, #print-page").forEach((old) => old.remove());
+      if (view.print) document.body.append(el("div", { id: "print" }, view.print()));
+      if (root.querySelector(".paper")) document.body.append(el("style", { id: "print-page", textContent: "@page{margin:0}" }));
+      // Two frames, so everything new has been laid out before the system takes its copy.
+      return void requestAnimationFrame(() => requestAnimationFrame(() => send({ type: "printable" })));
     case "save":
       if (busy || !view.save) return;
       busy = true;

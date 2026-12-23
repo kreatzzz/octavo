@@ -3,6 +3,7 @@
 // and each cell remembers where it is in the file, so an edit can replace just that cell.
 import { SSF } from "xlsx";
 import { OpenError } from "../view";
+import { Calculator, CellError, Unknown, type Value } from "./formula";
 import { type Cell, type CellStyle, type Merge, type Picture, type Table, colName, parseRef } from "./table";
 import { unescape } from "./wordEdit";
 import { Zip, attr, child, children, descendants, parseXml, relations } from "./zip";
@@ -10,7 +11,8 @@ import { Zip, attr, child, children, descendants, parseXml, relations } from "./
 const MAX_CELLS = 1_500_000;
 const INDEXED = "000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 800000 008000 000080 808000 800080 008080 C0C0C0 808080 9999FF 993366 FFFFCC CCFFFF 660066 FF8080 0066CC CCCCFF 000080 FF00FF FFFF00 00FFFF 800080 800000 008080 0000FF 00CCFF CCFFFF CCFFCC FFFF99 99CCFF FF99CC CC99FF FFCC99 3366FF 33CCCC 99CC00 FFCC00 FF9900 FF6600 666699 969696 003366 339966 003300 333300 993300 993366 333399 333333".split(" ");
 
-type Raw = { style: number; type: string; value: string; formula?: string };
+type Raw = { style: number; type: string; value: string; formula?: string; /** Which shared formula this cell uses, when it isn't the one holding it. */ shares?: string };
+type Cells = ReturnType<typeof readCells>;
 type Format = { style?: CellStyle; format: string | number };
 
 export class Workbook {
@@ -23,6 +25,16 @@ export class Workbook {
   private date1904 = false;
   private workbookPart: string;
   private changed = new Map<string, string>();
+  private cells = new Map<number, Cells>();
+  private results = new Map<string, Value | undefined>();
+  private names = new Map<string, string>();
+  private calculator = new Calculator({
+    sheet: (name) => this.sheets.findIndex((sheet) => sheet.name.toLowerCase() === name.toLowerCase()),
+    cell: (sheet, row, col) => this.valueOf(sheet, row, col),
+    extent: (sheet) => ({ row: this.read(sheet).maxRow, col: this.read(sheet).maxCol }),
+    name: (name) => this.names.get(name.toLowerCase()),
+    date1904: () => this.date1904,
+  });
 
   constructor(bytes: Uint8Array) {
     this.zip = new Zip(bytes);
@@ -40,6 +52,7 @@ export class Workbook {
       const rel = rels.get(sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? attr(sheet, "id") ?? "");
       if (rel?.type.endsWith("/worksheet")) this.sheets.push({ name: attr(sheet, "name") ?? "Sheet", part: rel.target, hidden: (attr(sheet, "state") ?? "visible") !== "visible" });
     }
+    for (const name of descendants(book, "definedName")) if (attr(name, "localSheetId") === undefined) this.names.set((attr(name, "name") ?? "").toLowerCase(), name.textContent ?? "");
     if (!this.sheets.length) throw new OpenError("empty", "This workbook has no sheets.");
     if (this.zip.has("xl/vbaProject.bin")) this.notes.push("This workbook contains macros. Octavo never runs them.");
     if ([...this.zip.entries.keys()].some((name) => name.startsWith("xl/charts/"))) this.notes.push("Charts are not drawn yet.");
@@ -56,6 +69,45 @@ export class Workbook {
     return text;
   }
 
+  private read(index: number): Cells {
+    let cells = this.cells.get(index);
+    if (!cells) this.cells.set(index, (cells = readCells(this.source(this.sheets[index]!.part))));
+    return cells;
+  }
+
+  /** What a cell holds, for formulas. */
+  private valueOf(sheet: number, row: number, col: number): Value {
+    const cell = this.read(sheet).rows.get(row)?.get(col);
+    if (!cell) return null;
+    if (cell.formula && (this.changed.size || cell.value === "")) {
+      const result = this.calculate(sheet, row, col);
+      if (result !== undefined) return result;
+      // Counting an unknown result as nothing would make every total that uses it wrong.
+      if (cell.type === "n" && cell.value === "") throw new Unknown(cell.formula);
+    }
+    return saved(cell, this.shared);
+  }
+
+  /** The result of a formula, or nothing when it uses something the calculator doesn't know. */
+  private calculate(sheet: number, row: number, col: number): Value | undefined {
+    const key = `${sheet}:${row}:${col}`;
+    if (this.results.has(key)) return this.results.get(key);
+    // A formula that leads back to itself finds this and falls back to its saved value.
+    this.results.set(key, undefined);
+    const { rows, sharers } = this.read(sheet);
+    const cell = rows.get(row)!.get(col)!;
+    const holder = cell.shares === undefined ? undefined : sharers.get(cell.shares);
+    let result: Value | undefined;
+    try {
+      if (cell.shares === undefined) result = this.calculator.evaluate(cell.formula!, sheet);
+      else if (holder) result = this.calculator.evaluate(holder.formula, sheet, { row: row - holder.row, col: col - holder.col });
+    } catch {
+      // Unknown functions, and chains of formulas too long to follow.
+    }
+    this.results.set(key, result);
+    return result;
+  }
+
   table(index: number): Table {
     const { name, part } = this.sheets[index]!;
     const xml = this.source(part);
@@ -63,7 +115,7 @@ export class Workbook {
     const dataEnd = Math.max(xml.lastIndexOf("</sheetData>"), xml.lastIndexOf(":sheetData>"));
     // Everything except the cells is small, so it can go through the normal parser.
     const around = parseXml(dataStart < 0 ? xml : xml.slice(0, dataStart) + (dataEnd > dataStart ? xml.slice(xml.indexOf(">", dataEnd) + 1) : xml.slice(xml.indexOf(">", dataStart) + 1)));
-    const { rows, heights, maxCol, cut } = readCells(xml);
+    const { rows, heights, maxCol, cut } = this.read(index);
     if (cut && !this.notes.includes(cut)) this.notes.push(cut);
 
     const format = child(around, "sheetFormatPr");
@@ -97,6 +149,18 @@ export class Workbook {
         return target && /^(https?|mailto):/i.test(target) ? [[(attr(node, "ref") ?? "").split(":")[0]!, target] as const] : [];
       }),
     );
+    const show = (cell: Raw, row: number, col: number) => {
+      const result = cell.formula && (this.changed.size || cell.value === "") ? this.calculate(index, row, col) : undefined;
+      return this.display(result === undefined ? cell : { ...cell, ...written(result) });
+    };
+    // Columns nobody set a width for grow until their numbers fit, rather than show #####.
+    for (const [row, line] of [...rows].slice(0, 200)) {
+      for (const [col, cell] of line) {
+        if (colStyles[col] !== undefined || col >= 1024) continue;
+        const { text, numeric } = show(cell, row, col);
+        if (numeric) widths[col] = Math.min(240, Math.max(widths[col] ?? defaultWidth, width(text.length + 1)));
+      }
+    }
     const colWidth = (col: number) => widths[col] ?? defaultWidth;
     const rowHeight = (row: number) => heights.get(row) ?? defaultHeight;
     const pictures = this.pictures(rels, colWidth, rowHeight);
@@ -115,7 +179,7 @@ export class Workbook {
           const style = this.formats[colStyles[col] ?? 0]?.style;
           return style?.fill || style?.borders ? { text: "", style } : undefined;
         }
-        const shown = this.display(cell);
+        const shown = show(cell, row, col);
         const link = links.size ? links.get(colName(col) + (row + 1)) : undefined;
         return link ? { ...shown, link } : shown;
       },
@@ -191,6 +255,8 @@ export class Workbook {
     }
     this.changed.set(part, xml.slice(0, found.start) + found.before + body + found.after + xml.slice(found.end));
     // Formulas elsewhere may depend on this cell. This asks the next spreadsheet app to work them out again.
+    this.cells.delete(index);
+    this.results.clear();
     const book = this.source(this.workbookPart);
     if (!/fullCalcOnLoad="1"/.test(book))
       this.changed.set(
@@ -306,7 +372,9 @@ function lastOf(keys: Iterable<number>): [number] {
 function readCells(xml: string) {
   const rows = new Map<number, Map<number, Raw>>();
   const heights = new Map<number, number>();
+  const sharers = new Map<string, { formula: string; row: number; col: number }>();
   let maxCol = 0;
+  let maxRow = 0;
   let count = 0;
   let row = -1;
   let col = -1;
@@ -337,8 +405,14 @@ function readCells(xml: string) {
       if (cell.type === "inlineStr") cell.value = [...inner.matchAll(/<(?:\w+:)?t\b[^>]*>([^<]*)</g)].map((t) => unescape(t[1]!)).join("");
       else {
         cell.value = unescape(/<(?:\w+:)?v\b[^>]*>([^<]*)</.exec(inner)?.[1] ?? "");
-        const formula = /<(?:\w+:)?f\b[^>]*?(?:\/>|>([^<]*)<)/.exec(inner);
-        if (formula) cell.formula = unescape(formula[1] ?? "") || "shared formula";
+        const formula = /<(?:\w+:)?f\b([^>]*?)(?:\/>|>([^<]*)<)/.exec(inner);
+        if (formula) {
+          const written = unescape(formula[2] ?? "");
+          const shares = get(formula[1]!, "t") === "shared" ? get(formula[1]!, "si") : undefined;
+          if (written && shares !== undefined) sharers.set(shares, { formula: written, row, col });
+          else if (shares !== undefined) cell.shares = shares;
+          cell.formula = written || "shared formula";
+        }
       }
     }
     if (!current) {
@@ -347,12 +421,37 @@ function readCells(xml: string) {
     }
     current.set(col, cell);
     if (col > maxCol && (cell.value || cell.style)) maxCol = col;
+    if (row > maxRow) maxRow = row;
     if (++count > MAX_CELLS) {
       cut = `This workbook is very large. A sheet is shown up to row ${row + 1}.`;
       break;
     }
   }
-  return { rows, heights, maxCol, cut };
+  return { rows, heights, maxCol, maxRow, sharers, cut };
+}
+
+/** The value a cell was saved with. */
+function saved(cell: Raw, shared: string[]): Value {
+  switch (cell.type) {
+    case "s":
+      return shared[Number(cell.value)] ?? "";
+    case "b":
+      return cell.value === "1";
+    case "e":
+      return new CellError(cell.value);
+    case "n":
+      return cell.value === "" ? null : Number(cell.value);
+    default:
+      return cell.value;
+  }
+}
+
+/** A result in the form cells have in the file. */
+function written(result: Value): Pick<Raw, "type" | "value"> {
+  if (result instanceof CellError) return { type: "e", value: result.code };
+  if (typeof result === "boolean") return { type: "b", value: result ? "1" : "0" };
+  if (typeof result === "string") return { type: "str", value: result };
+  return { type: "n", value: String(result ?? 0) };
 }
 
 function endOfCell(xml: string, from: number) {

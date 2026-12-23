@@ -49,6 +49,7 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
     private var pageReady by mutableStateOf(false)
     private var opened = false
     private var saving: CompletableDeferred<ByteArray>? = null
+    private var printable: CompletableDeferred<Unit>? = null
     private val parts = ByteArrayOutputStream()
     private var web: WebView? = createWebView()
 
@@ -141,6 +142,7 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
             "tap" -> if (!editing) controls = !controls
             "link" -> link = message.getString("url")
             "dirty" -> dirty = message.getBoolean("dirty")
+            "printable" -> printable?.complete(Unit)
             "saved" -> {
                 parts.write(Base64.decode(message.getString("part"), Base64.DEFAULT))
                 if (message.getBoolean("last")) {
@@ -178,6 +180,11 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
     }
 
     override suspend fun print(activity: Activity) {
+        // The page first lays out what isn't on screen: the rest of a sheet, or every slide.
+        val laidOut = CompletableDeferred<Unit>()
+        printable = laidOut
+        tell("print")
+        withTimeout(30_000) { laidOut.await() }
         val manager = activity.getSystemService(PrintManager::class.java)
         web?.let { manager.print(doc.name, it.createPrintDocumentAdapter(doc.name), PrintAttributes.Builder().build()) }
     }

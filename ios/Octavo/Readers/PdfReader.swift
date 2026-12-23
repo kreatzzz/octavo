@@ -168,7 +168,7 @@ final class PdfReader: Reader {
         view.scrollSelectionToVisible(nil)
     }
 
-    override func printing() -> UIPrintInteractionController? {
+    override func printing() async -> UIPrintInteractionController? {
         let print = UIPrintInteractionController.shared
         print.printingItem = view.document?.dataRepresentation()
         return print

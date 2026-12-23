@@ -21,6 +21,7 @@ const cases: Case[] = [
   { file: "budget.xlsx", kind: "sheet", find: ["Year", 1], outline: 2 },
   { file: "budget.xlsx", kind: "sheet", dark: true },
   { file: "budget.xlsx", kind: "sheet", goTo: 1, has: "100" },
+  { file: "formulas.xlsx", kind: "sheet", has: "Print more" },
   { file: "locked.xlsx", kind: "sheet", fails: "password" },
   { file: "old.xls", kind: "sheet", has: "R4" },
   { file: "paper.ods", kind: "sheet", has: "Row 4" },
@@ -54,6 +55,8 @@ const cases: Case[] = [
   { file: "drawing.svg", kind: "image" },
   { file: "photo.psd", kind: "image" },
   { file: "pages.tif", kind: "image" },
+  { file: "history.doc", kind: "legacy", has: "Aldus Manutius" },
+  { file: "slides.ppt", kind: "legacy" },
   { file: "mystery.qqq", kind: "bytes", has: "@ABCDEFG" },
   { file: "history.docx", kind: "word", width: 1100 },
   // Edits are saved to screens/renderers/edited, where check_edits.py opens them with other software.
@@ -71,6 +74,18 @@ const cases: Case[] = [
       await page.locator(".grid").first().click({ position: { x: 90, y: 150 } });
       await page.getByRole("button", { name: "Change" }).click();
       await page.keyboard.type("Changed & kept");
+    },
+  },
+  {
+    file: "formulas.xlsx", kind: "sheet",
+    edit: async (page) => {
+      await page.getByText("1200", { exact: true }).click();
+      await page.getByRole("button", { name: "Change" }).click();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type("100");
+      await page.keyboard.press("Enter");
+      await page.getByText("272.5", { exact: true }).waitFor({ timeout: 3000 });
+      await page.getByText("Wait", { exact: true }).waitFor({ timeout: 3000 });
     },
   },
   { file: "notes.txt", kind: "text", edit: async (page) => page.locator("textarea").evaluate((area: HTMLTextAreaElement) => { area.setRangeText("Changed: ", 0, 0); area.dispatchEvent(new Event("input")); }) },
@@ -133,6 +148,12 @@ async function run(browser: Browser, test: Case, index: number): Promise<string[
         await page.waitForTimeout(700);
         const found = messages.findLast((m) => m.type === "found");
         if (!found || found.count < test.find[1]) problems.push(`found "${test.find[0]}" ${found?.count ?? "never"} times, expected at least ${test.find[1]}`);
+      }
+      // What the system's print dialog would get, as a PDF.
+      if (!test.dark && !test.goTo && !test.edit && !test.width && !["ebook", "comic", "database", "bytes"].includes(test.kind)) {
+        await tell({ type: "print" });
+        await until("printable");
+        await page.pdf({ path: `${shots}/print/${test.file}.pdf`, format: "A4", printBackground: true, preferCSSPageSize: false, margin: test.kind.match(/word|odt|odp|rtf/) ? {} : { top: "15mm", bottom: "15mm", left: "15mm", right: "15mm" } });
       }
       if (test.edit) {
         messages.length = 0;

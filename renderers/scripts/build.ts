@@ -70,7 +70,7 @@ async function collect(name: string, from: string) {
   // Type packages and optional parts that aren't installed don't end up in the bundle.
   if (seen.has(folder) || name.startsWith("@types/") || !(await about.exists())) return;
   const { version, license, dependencies = {} } = await about.json();
-  const file = (await readdir(folder)).find((f) => /^(licen[cs]e|copying)/i.test(f));
+  const file = (await readdir(folder, { withFileTypes: true })).find((f) => f.isFile() && /^(licen[cs]e|copying)/i.test(f.name))?.name;
   seen.set(folder, `${name} ${version}${license ? `, ${typeof license === "string" ? license : license.type}` : ""}\n\n${file ? (await Bun.file(`${folder}/${file}`).text()).trim() : "No licence text comes with this package."}`);
   for (const next of Object.keys(dependencies)) await collect(next, folder);
 }

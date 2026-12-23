@@ -37,6 +37,14 @@ android {
         }
     }
 
+    // MuPDF is large, so releases come per processor, with one file for all of them as well.
+    splits.abi {
+        isEnable = gradle.startParameter.taskNames.any { "Release" in it }
+        reset()
+        include("arm64-v8a", "x86_64")
+        isUniversalApk = true
+    }
+
     buildFeatures { compose = true; buildConfig = true }
     // The shared renderers are built by Bun into renderers/dist.
     sourceSets["main"].assets.directories.add("../../renderers/dist")

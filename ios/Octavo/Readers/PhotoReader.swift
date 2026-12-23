@@ -73,7 +73,7 @@ final class PhotoReader: Reader {
         return about?[kCGImagePropertyPixelWidth] as? Int ?? 0
     }
 
-    override func printing() -> UIPrintInteractionController? {
+    override func printing() async -> UIPrintInteractionController? {
         let print = UIPrintInteractionController.shared
         print.printingItem = pages?.dataRepresentation() ?? image
         return print

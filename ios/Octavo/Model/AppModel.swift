@@ -64,11 +64,13 @@ final class AppModel {
     }
 
     func print(_ reader: Reader) {
-        guard let print = reader.printing() else { return }
-        let info = UIPrintInfo.printInfo()
-        info.jobName = reader.doc.name
-        print.printInfo = info
-        print.present(animated: true)
+        attempt {
+            guard let print = await reader.printing() else { return }
+            let info = UIPrintInfo.printInfo()
+            info.jobName = reader.doc.name
+            print.printInfo = info
+            print.present(animated: true)
+        }
     }
 
     func saveCopy(_ reader: Reader) {

@@ -15,6 +15,8 @@ export type View = {
   findStep?(by: 1 | -1): void;
   setEditing?(on: boolean): void;
   save?(): Promise<Uint8Array>;
+  /** A complete version for paper, for views that only draw what is on screen. */
+  print?(): HTMLElement;
   /** Restores the reading place when a scroll fraction isn't enough. */
   restore?(fraction: number): void;
   /** True when the view reports its own place instead of the page's scroll position. */
@@ -33,6 +35,9 @@ export class OpenError extends Error {
     super(detail);
   }
 }
+
+/** The width of a printed page in CSS pixels: A4 or Letter with ordinary margins. */
+export const PAGE_WIDTH = 680;
 
 export const px = (value: number) => `${value}px`;
 
