@@ -57,7 +57,7 @@ struct HomeView: View {
     private func line(_ entry: Entry) -> some View {
         Button { app.reopen(entry) } label: {
             Leader(name: entry.name, place: entry.place, under: [
-                Formats.shared.name(of: entry.kind), entry.size.formatted(.byteCount(style: .file)), entry.opened.formatted(.relative(presentation: .named)),
+                Formats.shared.name(of: entry.kind), entry.size.formatted(.byteCount(style: .file)), entry.opened.timeIntervalSinceNow > -60 ? "just now" : entry.opened.formatted(.relative(presentation: .named)),
             ].joined(separator: ", "))
         }
         .buttonStyle(.plain)

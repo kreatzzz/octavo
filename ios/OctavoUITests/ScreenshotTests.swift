@@ -22,7 +22,8 @@ final class ScreenshotTests: XCTestCase {
 
     /// Waits for the file to be open, or to have said why it can't be.
     private func outcome(_ app: XCUIApplication) -> String {
-        let end = Date().addingTimeInterval(25)
+        // The first start on a fresh simulator is slow.
+        let end = Date().addingTimeInterval(60)
         while Date() < end {
             for state in ["reader-ready", "reader-failed"] where app.descendants(matching: .any)[state].firstMatch.exists { return state }
             Thread.sleep(forTimeInterval: 0.2)
@@ -37,18 +38,27 @@ final class ScreenshotTests: XCTestCase {
         for name in names {
             let app = try open(name)
             let state = outcome(app)
-            picture(name, wait: name.hasSuffix("pptx") || name.hasSuffix("epub") ? 2 : 0.8)
+            picture(name, wait: name.hasSuffix("pptx") || name.hasSuffix("epub") || name.hasPrefix("chart") ? 2.5 : 0.8)
             if name.hasPrefix("damaged") && !broken.contains(name) { XCTAssertNotEqual(state, "stuck", name) }
             else { XCTAssertEqual(state, broken.contains(name) ? "reader-failed" : "reader-ready", name) }
         }
     }
 
     func testHomeAndControls() throws {
-        for name in ["photo.jpg", "book.epub", "slides.pptx", "budget.xlsx", "history.docx", "octavo.pdf"] { _ = outcome(try open(name)) }
+        for name in ["photo.jpg", "book.epub", "slides.pptx", "budget.xlsx", "history.docx", "octavo.pdf"] {
+            _ = outcome(try open(name))
+            Thread.sleep(forTimeInterval: 1)
+            // Leaving the app has to be enough to keep the place: opening the next file ends it.
+            XCUIDevice.shared.press(.home)
+            Thread.sleep(forTimeInterval: 1)
+        }
         let home = XCUIApplication()
         home.launchArguments = []
         home.launch()
         XCTAssertTrue(home.buttons["Open a file"].waitForExistence(timeout: 20))
+        for place in ["1 of 12", "1 of 4", "1 of 5"] {
+            XCTAssertTrue(home.buttons.matching(NSPredicate(format: "label CONTAINS %@", place)).firstMatch.exists, "\(place) is remembered")
+        }
         picture("home")
         home.buttons["Settings"].tap()
         picture("settings", wait: 1.2)
@@ -137,8 +147,9 @@ final class ScreenshotTests: XCTestCase {
             app.webViews.descendants(matching: .any)["B1, 1200"].firstMatch.tap()
             app.webViews.buttons["Change"].firstMatch.tap()
             Thread.sleep(forTimeInterval: 1)
-            app.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "\n")
-            Thread.sleep(forTimeInterval: 1)
+            // The old value starts out selected.
+            app.typeText("12\n")
+            XCTAssertTrue(app.webViews.descendants(matching: .any)["B3, 30"].firstMatch.waitForExistence(timeout: 10), "the sum follows")
         }
         XCTAssertNotEqual(sheet.before, sheet.after)
         if let screens { try sheet.after.write(to: screens.appending(path: "formulas-edited.xlsx")) }
@@ -150,14 +161,15 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["More"].firstMatch.tap()
         picture("more", wait: 1)
         app.buttons["Print"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Print"].firstMatch.waitForExistence(timeout: 20) || app.buttons["Print"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Printer"].firstMatch.waitForExistence(timeout: 30))
         picture("print", wait: 5)
 
         let copy = try open("readme.md")
         XCTAssertEqual(outcome(copy), "reader-ready")
         copy.buttons["More"].firstMatch.tap()
         copy.buttons["Save a copy"].firstMatch.tap()
-        picture("save-copy", wait: 4)
+        XCTAssertTrue(copy.buttons["Save"].firstMatch.waitForExistence(timeout: 30))
+        picture("save-copy", wait: 2)
 
         let share = try open("photo.jpg")
         XCTAssertEqual(outcome(share), "reader-ready")

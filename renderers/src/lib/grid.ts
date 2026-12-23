@@ -113,7 +113,7 @@ export class Grid {
     this.sizer.style.gridTemplateColumns = `${frozenWidth}px ${this.colAt[table.cols]! - this.colAt[table.frozenCols ?? 0]!}px`;
     this.sizer.style.gridTemplateRows = `${frozenHeight}px ${this.rowAt[table.rows]! - this.rowAt[table.frozenRows ?? 0]!}px`;
     this.sizer.classList.toggle("no-lines", table.gridLines === false);
-    this.sizer.setAttribute("aria-rowcount", String(table.rows));
+    this.sizer.setAttribute("aria-rowcount", String(table.rows + 1));
     this.sizer.setAttribute("aria-colcount", String(table.cols));
   }
 
@@ -144,8 +144,8 @@ export class Grid {
     this.shown = key;
     const ox = this.colAt[fc]!;
     const oy = this.rowAt[fr]!;
-    this.corner.replaceChildren(...this.colHeads(0, fc, this.headWidth), ...this.rowHeads(0, fr, HEAD_HEIGHT), ...this.cells(0, fr, 0, fc, -this.headWidth, -HEAD_HEIGHT));
-    this.top.replaceChildren(...this.colHeads(c0, c1, -ox), ...this.cells(0, fr, c0, c1, ox, -HEAD_HEIGHT));
+    this.corner.replaceChildren(...this.line(-1, this.colHeads(0, fc, this.headWidth)), ...this.rowHeads(0, fr, HEAD_HEIGHT), ...this.cells(0, fr, 0, fc, -this.headWidth, -HEAD_HEIGHT));
+    this.top.replaceChildren(...this.line(-1, this.colHeads(c0, c1, -ox)), ...this.cells(0, fr, c0, c1, ox, -HEAD_HEIGHT));
     this.left.replaceChildren(...this.rowHeads(r0, r1, -oy), ...this.cells(r0, r1, 0, fc, -this.headWidth, oy));
     this.body.replaceChildren(...this.cells(r0, r1, c0, c1, ox, oy), ...this.pictures(ox, oy));
   }
@@ -177,7 +177,7 @@ export class Grid {
       const node = el("div", { className: "head row", textContent: String(row + 1), style: `left:0;top:${this.rowAt[row]! + shift}px;width:${this.headWidth}px;height:${height}px` });
       node.setAttribute("role", "rowheader");
       if (this.selected?.row === row) node.classList.add("on");
-      yield node;
+      yield* this.line(row, [node]);
     }
   }
 
@@ -187,26 +187,36 @@ export class Grid {
       const merge = this.mergeAt.get(this.id(start.row, start.col))!;
       if (start.row < r1 && start.row + merge.rows > r0 && start.col < c1 && start.col + merge.cols > c0) {
         drawn.add(this.id(start.row, start.col));
-        yield* this.cell(start.row, start.col, ox, oy);
+        yield* this.line(start.row, this.cell(start.row, start.col, ox, oy));
       }
     }
-    for (let row = r0; row < r1; row++) {
-      if (this.rowAt[row + 1] === this.rowAt[row]) continue;
-      // Long text that starts left of this pane can run into it.
-      if (c0 > 0 && !this.table.cell(row, c0)?.text) {
-        let from = c0 - 1;
-        while (from > 0 && from > c0 - 30 && !this.table.cell(row, from)?.text) from--;
-        const text = this.table.cell(row, from);
-        if (text?.text && !text.numeric && !text.style?.wrap && !this.mergeAt.has(this.id(row, from))) yield* this.cell(row, from, ox, oy);
-      }
-      for (let col = c0; col < c1; col++) {
-        const cover = this.covered.get(this.id(row, col));
-        const at = cover ?? { row, col };
-        const id = this.id(at.row, at.col);
-        if (drawn.has(id)) continue;
-        drawn.add(id);
-        yield* this.cell(at.row, at.col, ox, oy);
-      }
+    for (let row = r0; row < r1; row++) if (this.rowAt[row + 1] !== this.rowAt[row]) yield* this.line(row, this.rowCells(row, c0, c1, ox, oy, drawn));
+  }
+
+  /** Screen readers only find cells that sit in rows. The row itself takes no space. */
+  private *line(row: number, nodes: Iterable<HTMLElement>) {
+    const line = el("div", {}, ...nodes);
+    line.setAttribute("role", "row");
+    // The column headings count as the first row.
+    line.setAttribute("aria-rowindex", String(row + 2));
+    if (line.childElementCount) yield line;
+  }
+
+  private *rowCells(row: number, c0: number, c1: number, ox: number, oy: number, drawn: Set<number>) {
+    // Long text that starts left of this pane can run into it.
+    if (c0 > 0 && !this.table.cell(row, c0)?.text) {
+      let from = c0 - 1;
+      while (from > 0 && from > c0 - 30 && !this.table.cell(row, from)?.text) from--;
+      const text = this.table.cell(row, from);
+      if (text?.text && !text.numeric && !text.style?.wrap && !this.mergeAt.has(this.id(row, from))) yield* this.cell(row, from, ox, oy);
+    }
+    for (let col = c0; col < c1; col++) {
+      const cover = this.covered.get(this.id(row, col));
+      const at = cover ?? { row, col };
+      const id = this.id(at.row, at.col);
+      if (drawn.has(id)) continue;
+      drawn.add(id);
+      yield* this.cell(at.row, at.col, ox, oy);
     }
   }
 
