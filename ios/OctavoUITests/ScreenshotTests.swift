@@ -86,6 +86,7 @@ final class ScreenshotTests: XCTestCase {
         picture("pdf-search", wait: 1.5)
         search.buttons["Next"].firstMatch.tap()
         XCTAssertTrue(search.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 of '")).firstMatch.waitForExistence(timeout: 5), "goes to the next match")
+        picture("pdf-search-next", wait: 1)
         search.buttons["Close search"].firstMatch.tap()
         XCTAssertTrue(search.buttons["Edit"].firstMatch.waitForExistence(timeout: 5), "search closes")
 

@@ -11,6 +11,7 @@ final class PdfReader: Reader {
     @ObservationIgnored private var watchers: [NSObjectProtocol] = []
     @ObservationIgnored private var hits: [PDFSelection] = []
     @ObservationIgnored private var hit = -1
+    private static let match = UIColor(red: 1, green: 0.88, blue: 0.4, alpha: 0.6)
     @ObservationIgnored private var search: Task<Void, Never>?
     @ObservationIgnored private let hand = Hand()
     @ObservationIgnored private var undoes: [() -> Void] = []
@@ -158,7 +159,7 @@ final class PdfReader: Reader {
                     var from = text.startIndex
                     while let range = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: from..<text.endIndex) {
                         if let selection = page.selection(for: NSRange(range, in: text)) {
-                            selection.color = UIColor(red: 1, green: 0.88, blue: 0.4, alpha: 0.6)
+                            selection.color = Self.match
                             hits.append(selection)
                             if hit < 0, i >= start { hit = hits.count - 1; showHit() }
                         }
@@ -179,12 +180,16 @@ final class PdfReader: Reader {
 
     override func findStep(_ by: Int) {
         guard !hits.isEmpty else { return }
+        hits[hit].color = Self.match
         hit = (hit + by + hits.count) % hits.count
         found = Found(current: hit + 1, count: hits.count)
         showHit()
     }
 
     private func showHit() {
+        // The system only shows the current selection while the page has the focus, and now the search field has it.
+        hits[hit].color = UIColor(red: 1, green: 0.55, blue: 0.1, alpha: 0.75)
+        view.highlightedSelections = hits
         view.setCurrentSelection(hits[hit], animate: true)
         view.scrollSelectionToVisible(nil)
     }
