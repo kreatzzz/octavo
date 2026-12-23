@@ -87,6 +87,7 @@ final class WebReader: Reader {
             case "empty": .empty
             default: .damaged
             }
+            asksPassword = flag("unlock", in: message)
             failure = Failure(kind: reason, text: text("detail"))
         case "place": place = Place(label: text("label"), fraction: number("fraction"), index: Int(number("index")), count: Int(number("count")))
         case "found": found = Found(current: Int(number("current")), count: Int(number("count")))
@@ -119,6 +120,12 @@ final class WebReader: Reader {
         var message = fields
         message["type"] = type
         web.callAsyncJavaScript("window.octavo.receive(message)", arguments: ["message": message], in: nil, in: .page)
+    }
+
+    override func unlock(_ password: String) {
+        // The page has to be on screen again before it can lay itself out.
+        failure = nil
+        tell("unlock", ["password": password])
     }
 
     override func find(_ query: String) { tell("find", ["query": query]) }

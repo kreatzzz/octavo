@@ -53,6 +53,7 @@ final class PdfReader: Reader {
                 return
             }
             view.document = document
+            asksPassword = document.isLocked
             if document.isLocked { failure = Failure(kind: .password, text: "This file is locked.") } else { show() }
         }
     }

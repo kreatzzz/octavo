@@ -533,6 +533,33 @@ def locked_office():
         with open(OUT / name, "rb") as src, open(OUT / f"locked{Path(name).suffix}", "wb") as dst:
             OOXMLFile(src).encrypt("octavo", dst)
 
+    # Office 2007 locked files in an older way, which the library reads but doesn't write.
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    from hashlib import sha1
+    from msoffcrypto.method.container.ecma376_encrypted import ECMA376Encrypted
+
+    salt, secret = random.randbytes(16), random.randbytes(16)
+    spun = sha1(salt + "octavo".encode("utf-16-le")).digest()
+    for i in range(50000):
+        spun = sha1(struct.pack("<I", i) + spun).digest()
+    last = sha1(spun + bytes(4)).digest().ljust(64, b"\0")
+    key = sha1(bytes(b ^ 0x36 for b in last)).digest()[:16]
+
+    def lock(data):
+        cipher = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+        return cipher.update(data + bytes(-len(data) % 16)) + cipher.finalize()
+
+    header = struct.pack("<8I", 0x24, 0, 0x660E, 0x8004, 128, 0x18, 0, 0) + "Microsoft Enhanced RSA and AES Cryptographic Provider\0".encode("utf-16-le")
+    info = struct.pack("<HHII", 3, 2, 0x24, len(header)) + header + struct.pack("<I", 16) + salt + lock(secret) + struct.pack("<I", 20) + lock(sha1(secret).digest())
+    plain = (OUT / "slides.pptx").read_bytes()
+    with open(OUT / "locked-2007.pptx", "wb") as dst:
+        ECMA376Encrypted(struct.pack("<Q", len(plain)) + lock(plain), info).write_to(dst)
+    with open(OUT / "locked-2007.pptx", "rb") as made:
+        file, back = OOXMLFile(made), io.BytesIO()
+        file.load_key("octavo", verify_password=True)
+        file.decrypt(back)
+        assert back.getvalue() == plain
+
 
 if __name__ == "__main__":
     # The second group packs files made by the first.

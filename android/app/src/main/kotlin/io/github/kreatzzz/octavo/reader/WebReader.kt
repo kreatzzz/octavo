@@ -135,6 +135,7 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
                     "empty" -> Failure.Empty
                     else -> Failure.Damaged
                 }
+                asksPassword = message.optBoolean("unlock")
                 failure = reason to message.getString("detail")
             }
             "place" -> place = Place(message.getString("label"), message.optDouble("fraction", 0.0).toFloat(), message.getInt("index"), message.getInt("count"))
@@ -157,6 +158,12 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
         val message = JSONObject().put("type", type)
         for ((key, value) in fields) message.put(key, value)
         web?.evaluateJavascript("window.octavo.receive(${JSONObject.quote(message.toString())})", null)
+    }
+
+    override fun unlock(password: String) {
+        // The page has to be on screen again before it can lay itself out.
+        failure = null
+        tell("unlock", "password" to password)
     }
 
     override fun find(query: String) = tell("find", "query" to query)

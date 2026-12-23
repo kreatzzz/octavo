@@ -31,6 +31,7 @@ export class OpenError extends Error {
   constructor(
     public reason: Failure,
     detail: string,
+    readonly unlock = false,
   ) {
     super(detail);
   }

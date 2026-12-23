@@ -25,6 +25,8 @@
     "@fontsource/carlito": "^5.3.1",
     "@fontsource/cousine": "^5.3.1",
     "@fontsource/tinos": "^5.3.1",
+    "@noble/ciphers": "^2.5.0",
+    "@noble/hashes": "^2.5.1",
     "ag-psd": "^34.2.8",
     "chardet": "^2.2.1",
     "docx-preview": "^0.4.1",

@@ -20,7 +20,7 @@ Every kind here has a generated test file in [`fixtures`](../fixtures/make.py), 
 | CSV, TSV | Good. Finds the separator and the alphabet by itself | Same | No |
 | Pages, Numbers, Keynote | Only the preview stored inside, if there is one (*not tested*) | Shown by iOS itself (*not tested*) | No |
 
-Macros are never run. Office files locked with a password can't be opened yet: Octavo says so.
+Macros are never run. Word, Excel and PowerPoint files from 2007 on open with their password, but can then only be read, not changed. Older ones (doc, xls, ppt) and OpenDocument files with a password don't open yet.
 
 **Formulas.** A sheet shows the results it was saved with. When a file has none, or after you change a cell, Octavo works them out itself. It knows more than 100 everyday functions. Where it meets one it doesn't know, it keeps the last saved result, or leaves the cell empty and says it was saved without a result. Excel works everything out again when it opens the file.
 

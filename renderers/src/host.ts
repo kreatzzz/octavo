@@ -31,7 +31,7 @@ export type Failure = "damaged" | "password" | "unsupported" | "too-big" | "empt
 export type ToHost =
   | { type: "ready" }
   | { type: "opened"; title?: string; outline: OutlineItem[]; can: Abilities; notes: string[] }
-  | { type: "failed"; reason: Failure; detail: string }
+  | { type: "failed"; reason: Failure; detail: string; /** The right password would open it. */ unlock?: boolean }
   | ({ type: "place" } & Place)
   | { type: "found"; current: number; count: number }
   | { type: "tap" }
@@ -49,12 +49,14 @@ export type OpenRequest = {
   /** Where the reader stopped last time, as given in an earlier `place`. */
   fraction?: number;
   options?: Options;
+  password?: string;
 };
 
 export type Options = { reflow?: boolean; textSize?: number };
 
 export type FromHost =
   | ({ type: "open" } & OpenRequest)
+  | { type: "unlock"; password: string }
   | { type: "theme"; theme: Theme }
   | { type: "options"; options: Options }
   | { type: "find"; query: string }

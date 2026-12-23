@@ -32,7 +32,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testEveryFile() throws {
-        let broken: Set = ["damaged.docx", "locked.docx", "locked.xlsx", "locked.pdf", "empty.txt", "mystery.qqq"]
+        let broken: Set = ["damaged.docx", "locked.docx", "locked.xlsx", "locked.pdf", "locked-2007.pptx", "empty.txt", "mystery.qqq"]
         let names = try FileManager.default.contentsOfDirectory(atPath: XCTUnwrap(fixtures).path).filter { $0.contains(".") }.sorted()
         XCTAssertFalse(names.isEmpty)
         for name in names {
@@ -175,6 +175,18 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(outcome(share), "reader-ready")
         share.buttons["Share"].firstMatch.tap()
         picture("share", wait: 4)
+    }
+
+    func testUnlocks() throws {
+        for name in ["locked.pdf", "locked.docx", "locked-2007.pptx"] {
+            let app = try open(name)
+            XCTAssertEqual(outcome(app), "reader-failed", name)
+            let field = app.secureTextFields["Password"].firstMatch
+            field.tap()
+            field.typeText("octavo\n")
+            XCTAssertTrue(app.descendants(matching: .any)["reader-ready"].firstMatch.waitForExistence(timeout: 30), name)
+            picture("unlocked-\(name)", wait: 1.5)
+        }
     }
 
     func testLargeText() throws {

@@ -1,6 +1,7 @@
 // Opens one document per page load. The native app loads this page, waits for `ready`, then sends `open`.
 import { type FromHost, type OpenRequest, type Theme, send, sendFile } from "./host";
 import { Finder } from "./lib/finder";
+import { isLockedOffice } from "./lib/zip";
 import { OpenError, type Opener, type View, el } from "./view";
 
 const openers: Record<string, () => Promise<{ open: Opener }>> = {
@@ -29,6 +30,7 @@ const root = document.getElementById("root")!;
 let view: View = {};
 let finder = new Finder(() => [root]);
 let busy = false;
+let request: OpenRequest;
 
 function applyTheme(theme: Theme) {
   const style = document.documentElement.style;
@@ -41,15 +43,22 @@ function applyTheme(theme: Theme) {
   view.setTheme?.(theme);
 }
 
-async function open(request: OpenRequest) {
+async function open() {
   applyTheme(request.theme);
   document.documentElement.dataset.kind = request.kind;
   document.documentElement.style.setProperty("--text-size", String(request.options?.textSize ?? 1));
   try {
     const response = await fetch(request.url);
     if (!response.ok) throw new OpenError("damaged", "The file could not be read.");
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    let bytes: Uint8Array = new Uint8Array(await response.arrayBuffer());
     if (!bytes.length) throw new OpenError("empty", "This file is empty.");
+    const locked = ["word", "sheet", "slides"].includes(request.kind) && isLockedOffice(bytes);
+    if (locked) {
+      if (!request.password) throw new OpenError("password", "This file is locked.", true);
+      const unlocked = (await import("./lib/locked")).unlock(bytes, request.password);
+      if (!unlocked) throw new OpenError("password", "That password didn’t work.", true);
+      bytes = unlocked;
+    }
     const ext = request.name.split(".").pop()?.toLowerCase() ?? "";
     const load = openers[request.kind] ?? openers.bytes!;
     const { open } = await load();
@@ -58,8 +67,9 @@ async function open(request: OpenRequest) {
       type: "opened",
       title: view.title?.trim() || undefined,
       outline: view.outline ?? [],
-      can: { search: true, ...view.can },
-      notes: view.notes ?? [],
+      // Saving would write the file without its password, so a locked one can't be changed.
+      can: { search: true, ...view.can, ...(locked && { edit: false }) },
+      notes: [...(view.notes ?? []), ...(locked ? ["This file is locked with a password, so it can be read but not changed."] : [])],
     });
     if (request.fraction) {
       const { fraction } = request;
@@ -72,7 +82,7 @@ async function open(request: OpenRequest) {
     }
   } catch (error) {
     root.replaceChildren();
-    if (error instanceof OpenError) send({ type: "failed", reason: error.reason, detail: error.message });
+    if (error instanceof OpenError) send({ type: "failed", reason: error.reason, detail: error.message, unlock: error.unlock });
     else {
       console.error(error);
       send({ type: "failed", reason: "damaged", detail: error instanceof Error ? error.message : String(error) });
@@ -110,7 +120,11 @@ function reportScroll() {
 async function receive(message: FromHost) {
   switch (message.type) {
     case "open":
-      return open(message);
+      request = message;
+      return open();
+    case "unlock":
+      request = { ...request, password: message.password };
+      return open();
     case "theme":
       return applyTheme(message.theme);
     case "options":

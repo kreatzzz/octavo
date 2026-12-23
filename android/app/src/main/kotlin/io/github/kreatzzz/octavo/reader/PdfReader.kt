@@ -162,6 +162,7 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
             }
             measure()
         } catch (locked: Locked) {
+            asksPassword = true
             failure = Failure.Password to if (password.isEmpty()) "This file is locked." else "That password didn't work."
         } catch (error: Exception) {
             failure = Failure.Damaged to "This PDF is damaged and can't be opened."
@@ -170,8 +171,8 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
 
     private class Locked : Exception()
 
-    fun unlock(with: String) {
-        password = with
+    override fun unlock(password: String) {
+        this.password = password
         scope.launch { load() }
     }
 

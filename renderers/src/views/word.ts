@@ -1,7 +1,7 @@
 import { defaultOptions, renderAsync } from "docx-preview";
 import type { OutlineItem } from "../host";
 import { send } from "../host";
-import { Zip, attr, child, children, isLockedOffice, parseXml, relations } from "../lib/zip";
+import { Zip, attr, child, children, parseXml, relations } from "../lib/zip";
 import { replaceParagraphText, scanParagraphs } from "../lib/wordEdit";
 import { fitToWidth } from "../lib/fit";
 import { finishWord, tightStyles } from "../lib/wordStyle";
@@ -11,7 +11,6 @@ import { OpenError, type Opener, el, setPinchZoom } from "../view";
 const MARK = "octavo-p-";
 
 export const open: Opener = async ({ bytes, request }, root) => {
-  if (isLockedOffice(bytes)) throw new OpenError("password", "This document is locked with a password.");
   const zip = new Zip(bytes);
   const main = mainPart(zip);
   let xml = zip.text(main);

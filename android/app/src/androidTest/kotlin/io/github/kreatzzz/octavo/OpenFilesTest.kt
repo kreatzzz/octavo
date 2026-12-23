@@ -5,7 +5,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 import io.github.kreatzzz.octavo.reader.Failure
-import io.github.kreatzzz.octavo.reader.PdfReader
 import io.github.kreatzzz.octavo.reader.Reader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -18,7 +17,7 @@ import java.io.File
 class OpenFilesTest : OnDevice() {
     @Test
     fun everyFile() {
-        val broken = mapOf("damaged.docx" to Failure.Damaged, "locked.docx" to Failure.Password, "locked.xlsx" to Failure.Password, "locked.pdf" to Failure.Password, "empty.txt" to Failure.Empty, "mystery.qqq" to Failure.Unsupported)
+        val broken = mapOf("damaged.docx" to Failure.Damaged, "locked.docx" to Failure.Password, "locked.xlsx" to Failure.Password, "locked.pdf" to Failure.Password, "locked-2007.pptx" to Failure.Password, "empty.txt" to Failure.Empty, "mystery.qqq" to Failure.Unsupported)
         val problems = ArrayList<String>()
         for (name in tools.context.assets.list("")!!.filter { '.' in it && '+' !in it }.sorted()) {
             // The system adds folders of its own to the list.
@@ -95,15 +94,18 @@ class OpenFilesTest : OnDevice() {
     }
 
     @Test
-    fun unlocksPdf() {
-        val reader = open("locked.pdf") as PdfReader
-        onMain { reader.unlock("wrong") }
-        Thread.sleep(1000)
-        assertEquals(Failure.Password, onMain { reader.failure?.first })
-        onMain { reader.unlock("octavo") }
-        val end = System.currentTimeMillis() + 10_000
-        while (!onMain { reader.ready } && System.currentTimeMillis() < end) Thread.sleep(100)
-        assertTrue(onMain { reader.ready && reader.failure == null })
-        back()
+    fun unlocksFiles() {
+        for (name in listOf("locked.pdf", "locked.docx", "locked.xlsx", "locked-2007.pptx")) {
+            val reader = open(name)
+            for (password in listOf("wrong", "octavo")) {
+                onMain { reader.failure = null; reader.unlock(password) }
+                val end = System.currentTimeMillis() + 20_000
+                while (onMain { !reader.ready && reader.failure == null } && System.currentTimeMillis() < end) Thread.sleep(100)
+                assertEquals("$name with $password", if (password == "wrong") Failure.Password else null, onMain { reader.failure?.first })
+            }
+            assertTrue(name, onMain { reader.ready })
+            picture("unlocked-$name")
+            back()
+        }
     }
 }

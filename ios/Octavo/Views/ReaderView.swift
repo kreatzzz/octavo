@@ -193,7 +193,7 @@ private struct CannotOpen: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text(failure.text).font(.title2)
                 Text("\(reader.doc.name), \(Formats.shared.name(of: reader.doc.kind)), \(reader.doc.size.formatted(.byteCount(style: .file)))").font(.subheadline).foregroundStyle(.secondary)
-                if failure.kind == .password, reader is PdfReader {
+                if reader.asksPassword {
                     SecureField("Password", text: $password).textFieldStyle(.roundedBorder).onSubmit { reader.unlock(password) }
                     Button("Open") { reader.unlock(password) }.buttonStyle(.glassProminent).disabled(password.isEmpty)
                 } else {

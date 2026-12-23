@@ -70,6 +70,8 @@ class Reader: Identifiable, Hashable {
     func findStep(_ by: Int) {}
     func go(to item: OutlineItem) {}
     func go(toIndex index: Int) {}
+    /// The file is locked and a password would open it.
+    var asksPassword = false
     func unlock(_ password: String) {}
     func setEditing(_ on: Bool) { editing = on }
     /// The document with its changes, as a file to share or save.

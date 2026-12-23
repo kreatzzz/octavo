@@ -11,13 +11,17 @@ const theme = (dark: boolean) => ({
   canvas: dark ? "#161618" : "#E8E8ED", surface: dark ? "#000000" : "#FFFFFF", ink: dark ? "#F5F5F7" : "#1D1D1F", ink2: dark ? "#A1A1A6" : "#6E6E73", accent: dark ? "#0A84FF" : "#007AFF",
 });
 
-type Case = { file: string; kind: string; dark?: boolean; fails?: string; find?: [string, number]; options?: { reflow?: boolean }; has?: string; outline?: number; width?: number; goTo?: number; edit?: (page: Page) => Promise<void> };
+type Case = { file: string; kind: string; dark?: boolean; fails?: string; password?: string; find?: [string, number]; options?: { reflow?: boolean }; has?: string; outline?: number; width?: number; goTo?: number; edit?: (page: Page) => Promise<void> };
 const cases: Case[] = [
   { file: "history.docx", kind: "word", find: ["octavo", 5], outline: 11 },
   { file: "history.docx", kind: "word", options: { reflow: true }, has: "Duodecimo" },
   { file: "macros.docm", kind: "word", has: "Chapter 5" },
   { file: "damaged.docx", kind: "word", fails: "damaged" },
   { file: "locked.docx", kind: "word", fails: "password" },
+  { file: "locked.docx", kind: "word", password: "wrong", fails: "password" },
+  { file: "locked.docx", kind: "word", password: "octavo", has: "Chapter 5" },
+  { file: "locked-2007.pptx", kind: "slides", password: "wrong", fails: "password" },
+  { file: "locked-2007.pptx", kind: "slides", password: "octavo", outline: 5 },
   { file: "budget.xlsx", kind: "sheet", find: ["Year", 1], outline: 2 },
   { file: "budget.xlsx", kind: "sheet", dark: true },
   { file: "budget.xlsx", kind: "sheet", goTo: 1, has: "100" },
@@ -25,6 +29,7 @@ const cases: Case[] = [
   { file: "charts.xlsx", kind: "sheet", has: "560" },
   { file: "chart.docx", kind: "word", has: "After the chart" },
   { file: "locked.xlsx", kind: "sheet", fails: "password" },
+  { file: "locked.xlsx", kind: "sheet", password: "octavo", find: ["Year", 1] },
   { file: "old.xls", kind: "sheet", has: "R4" },
   { file: "paper.ods", kind: "sheet", has: "Row 4" },
   { file: "people.csv", kind: "sheet", dark: true, find: ["Zürich", 100] },
@@ -132,7 +137,13 @@ async function run(browser: Browser, test: Case, index: number): Promise<string[
     await page.goto("https://app.octavo/index.html");
     await until("ready");
     await tell({ type: "open", url: "document", name: test.file, kind: test.kind, theme: theme(test.dark ?? false), options: test.options });
-    const result = await until("opened", "failed");
+    let result = await until("opened", "failed");
+    if (test.password) {
+      if (result.type !== "failed" || !result.unlock) problems.push("should ask for a password");
+      messages.length = 0;
+      await tell({ type: "unlock", password: test.password });
+      result = await until("opened", "failed");
+    }
     const time = Math.round(performance.now() - started);
     if (result.type === "failed") {
       if (result.reason !== test.fails) problems.push(`failed: ${result.reason}: ${result.detail}`);

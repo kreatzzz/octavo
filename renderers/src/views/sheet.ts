@@ -5,11 +5,9 @@ import { printTable } from "../lib/printTable";
 import type { Table } from "../lib/table";
 import { decodeText } from "../lib/text";
 import { Workbook } from "../lib/xlsx";
-import { isLockedOffice } from "../lib/zip";
-import { OpenError, type Opener, type View } from "../view";
+import { type Opener, type View } from "../view";
 
 export const open: Opener = async ({ bytes, ext }, root) => {
-  if (isLockedOffice(bytes)) throw new OpenError("password", "This workbook is locked with a password.");
   if (["csv", "tsv", "tab"].includes(ext)) return showTables(root, [csvTable(decodeText(bytes).text, ext === "csv" ? undefined : "\t")], []);
   if (["xlsx", "xlsm", "xltx", "xltm"].includes(ext) && bytes[0] === 0x50) {
     const book = new Workbook(bytes);

@@ -1,10 +1,9 @@
 import { PptxViewer, RECOMMENDED_ZIP_LIMITS } from "@aiden0z/pptx-renderer";
 import { send } from "../host";
-import { Zip, attr, children, descendants, isLockedOffice, relations } from "../lib/zip";
+import { Zip, attr, children, descendants, relations } from "../lib/zip";
 import { OpenError, type Opener, PAGE_WIDTH, el, setPinchZoom } from "../view";
 
 export const open: Opener = async ({ bytes }, root) => {
-  if (isLockedOffice(bytes)) throw new OpenError("password", "This presentation is locked with a password.");
   const zip = new Zip(bytes);
   if (!zip.has("ppt/presentation.xml")) throw new OpenError("damaged", "This doesn't contain a presentation.");
   const notes: string[] = [];

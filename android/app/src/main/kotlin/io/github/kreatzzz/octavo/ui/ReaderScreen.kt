@@ -272,7 +272,7 @@ private fun CannotOpen(reader: Reader, failure: Pair<Failure, String>, app: Octa
         Text(failure.second, style = MaterialTheme.typography.headlineSmall)
         val size = if (doc.size > 0) android.text.format.Formatter.formatShortFileSize(LocalContext.current, doc.size) else null
         Text(listOfNotNull(doc.name, app.library.formats.nameOf(doc.kind), size).joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        if (failure.first == Failure.Password && reader is PdfReader) {
+        if (reader.asksPassword) {
             var password by remember { mutableStateOf("") }
             OutlinedTextField(
                 password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(),

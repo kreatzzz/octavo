@@ -48,6 +48,10 @@ abstract class Reader(val doc: OpenDoc) {
     /** The entry of the contents being read, when that can be known. */
     open val currentHeading: OutlineItem? get() = place?.takeIf { it.count > 1 && it.count == outline.size }?.let { outline.getOrNull(it.index) }
 
+    /** The file is locked and a password would open it. */
+    var asksPassword by mutableStateOf(false)
+    open fun unlock(password: String) {}
+
     /** Something short to tell the person, shown once. */
     var message by mutableStateOf<String?>(null)
 
