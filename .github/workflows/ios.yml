@@ -12,7 +12,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       DEVICE: platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5
     steps:
@@ -43,6 +43,15 @@ jobs:
           xcodebuild test-without-building -project Octavo.xcodeproj -scheme Octavo -destination "$DEVICE" \
             -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
             2>&1 | tee test.log | grep -E "error:|Test Case|failed|TEST"
+      - name: Take a few pictures on an iPad
+        working-directory: ios
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/screens/ipad"
+          set -o pipefail
+          TEST_RUNNER_OCTAVO_SCREENS="$GITHUB_WORKSPACE/screens/ipad" TEST_RUNNER_OCTAVO_FIXTURES="$GITHUB_WORKSPACE/fixtures/out" \
+          xcodebuild test-without-building -project Octavo.xcodeproj -scheme Octavo -destination "platform=iOS Simulator,name=iPad Pro 11-inch (M5),OS=26.5" \
+            -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages -only-testing:OctavoUITests/ScreenshotTests/testDark -only-testing:OctavoUITests/ScreenshotTests/testHomeAndControls \
+            2>&1 | tee ipad.log | grep -E "error:|Test Case|failed|TEST"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
