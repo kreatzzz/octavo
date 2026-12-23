@@ -148,6 +148,29 @@ def word():
             dst.writestr(item, src.read(item))
         dst.writestr("word/vbaProject.bin", b"not a real macro")
 
+    # python-docx can't add charts, but python-pptx can write one, and the format is the same.
+    from docx.opc.packuri import PackURI
+    from docx.opc.part import Part
+    from docx.oxml import parse_xml
+    from pptx.chart.data import CategoryChartData
+    from pptx.chart.xmlwriter import ChartXmlWriter
+    from pptx.enum.chart import XL_CHART_TYPE
+
+    data = CategoryChartData()
+    data.categories = ["Folio", "Quarto", "Octavo"]
+    data.add_series("Pages", (4, 8, 16))
+    doc = Document()
+    doc.add_paragraph("Before the chart")
+    xml = ChartXmlWriter(XL_CHART_TYPE.BAR_CLUSTERED, data).xml.encode()
+    part = Part(PackURI("/word/charts/chart1.xml"), "application/vnd.openxmlformats-officedocument.drawingml.chart+xml", xml, doc.part.package)
+    rel = doc.part.relate_to(part, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart")
+    doc.add_paragraph()._p.append(parse_xml(
+        '<w:r xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<w:drawing><wp:inline><wp:extent cx="5000000" cy="2800000"/><wp:docPr id="9" name="Chart"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+        f'<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="{rel}"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'))
+    doc.add_paragraph("After the chart")
+    doc.save(OUT / "chart.docx")
+
 
 def sheets():
     import openpyxl, xlwt
@@ -198,6 +221,22 @@ def sheets():
         big.append([row * col for col in range(1, 21)])
     book.create_sheet("Hidden").sheet_state = "hidden"
     book.save(OUT / "budget.xlsx")
+    from openpyxl.chart import BarChart, LineChart, PieChart, Reference
+
+    # This library saves charts without their numbers, so Octavo has to find them in the cells.
+    book = openpyxl.Workbook()
+    ws = book.active
+    ws.title = "Books printed"
+    for row in [["Decade", "Folio", "Octavo"], ["1490s", 420, 60], ["1500s", 380, 240], ["1510s", 300, 410], ["1520s", 260, "=C4+150"]]:
+        ws.append(row)
+    for kind, at in ((BarChart, "E2"), (LineChart, "E18"), (PieChart, "A34")):
+        chart = kind()
+        chart.title = kind.__name__
+        chart.add_data(Reference(ws, min_col=2 if kind is not PieChart else 3, max_col=3, min_row=1, max_row=5), titles_from_data=True)
+        chart.set_categories(Reference(ws, min_col=1, min_row=2, max_row=5))
+        chart.width, chart.height = 12, 7
+        ws.add_chart(chart, at)
+    book.save(OUT / "charts.xlsx")
     # Saved without results, as many tools do. One function is unknown to Octavo, and what depends on it must stay blank.
     book = openpyxl.Workbook()
     ws = book.active

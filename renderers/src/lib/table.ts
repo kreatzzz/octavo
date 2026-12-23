@@ -29,7 +29,7 @@ export type Cell = {
 
 export type Merge = { top: number; left: number; bottom: number; right: number };
 
-export type Picture = { url: string; top: number; left: number; width: number; height: number };
+export type Picture = { /** An image's address, or a chart drawn by itself. */ show: string | HTMLElement; top: number; left: number; width: number; height: number };
 
 export type Table = {
   name: string;

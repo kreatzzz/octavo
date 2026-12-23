@@ -22,6 +22,8 @@ const cases: Case[] = [
   { file: "budget.xlsx", kind: "sheet", dark: true },
   { file: "budget.xlsx", kind: "sheet", goTo: 1, has: "100" },
   { file: "formulas.xlsx", kind: "sheet", has: "Print more" },
+  { file: "charts.xlsx", kind: "sheet", has: "560" },
+  { file: "chart.docx", kind: "word", has: "After the chart" },
   { file: "locked.xlsx", kind: "sheet", fails: "password" },
   { file: "old.xls", kind: "sheet", has: "R4" },
   { file: "paper.ods", kind: "sheet", has: "Row 4" },

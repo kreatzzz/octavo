@@ -140,6 +140,12 @@ export class Calculator {
     return single(this.run(node, sheet, shift)) ?? 0;
   }
 
+  /** The cells a plain reference points at, for charts. */
+  area(reference: string): Range | undefined {
+    const node = parse(reference);
+    return node.kind === "ref" ? this.range(node, -1, { row: 0, col: 0 }) : undefined;
+  }
+
   private range(node: Node & { kind: "ref" }, sheet: number, shift: { row: number; col: number }): Range {
     const at = node.sheet === undefined ? sheet : this.source.sheet(node.sheet);
     if (at < 0) throw new Unknown(node.sheet);

@@ -55,5 +55,13 @@ export function printTable(table: Table): HTMLElement {
   }
   const widths = el("colgroup", {}, ...cols.map((col) => el("col", { style: `width:${table.colWidth(col)}px` })));
   const node = el("table", { className: "print-table", style: `width:${total}px;zoom:${Math.min(1, PAGE_WIDTH / total)}` }, widths, head, body);
+  // Charts and pictures follow the cells, since a table can't hold things that float.
+  const pictures = (table.pictures ?? []).map(({ show, width, height }) => {
+    const box = el("div", { className: "print-picture", style: `width:${width}px;height:${height}px;zoom:${Math.min(1, PAGE_WIDTH / width)}` });
+    if (typeof show === "string") box.append(el("img", { src: show, alt: "" }));
+    else box.append(...[...show.querySelectorAll("canvas")].slice(0, 1).map((canvas) => el("img", { src: canvas.toDataURL(), alt: "" })), ...(show.querySelector("canvas") ? [] : [...show.children].map((part) => part.cloneNode(true))));
+    return box;
+  });
+  if (pictures.length) return el("div", {}, node, ...pictures);
   return last < lastRow ? el("div", {}, node, el("p", { textContent: `The first ${last + 1} of ${lastRow + 1} rows.` })) : node;
 }

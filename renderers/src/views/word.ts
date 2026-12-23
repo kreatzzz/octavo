@@ -1,7 +1,7 @@
 import { defaultOptions, renderAsync } from "docx-preview";
 import type { OutlineItem } from "../host";
 import { send } from "../host";
-import { Zip, attr, child, children, isLockedOffice, parseXml } from "../lib/zip";
+import { Zip, attr, child, children, isLockedOffice, parseXml, relations } from "../lib/zip";
 import { replaceParagraphText, scanParagraphs } from "../lib/wordEdit";
 import { fitToWidth } from "../lib/fit";
 import { finishWord, tightStyles } from "../lib/wordStyle";
@@ -20,7 +20,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
   const notes: string[] = [];
   if (zip.has("word/vbaProject.bin")) notes.push("This document contains macros. Octavo never runs them.");
   if (/<w:(ins|del) /.test(xml)) notes.push("Tracked changes are shown as if they were accepted.");
-  if (/<(c:chart|dgm:relIds)\b/.test(xml)) notes.push("Charts and diagrams are not drawn yet.");
+  if (/<dgm:relIds\b/.test(xml)) notes.push("Diagrams (SmartArt) are not drawn yet.");
   if (zip.has("word/comments.xml")) notes.push("Comments are not shown.");
 
   const { outline, fields } = readOutline(zip, xml);
@@ -31,7 +31,8 @@ export const open: Opener = async ({ bytes, request }, root) => {
 
   const render = async () => {
     // Each paragraph gets a numbered bookmark before drawing, which ties what is on screen to its place in the file.
-    const marked = addMarks(xml!);
+    const charts: string[] = [];
+    const marked = markCharts(addMarks(xml!), charts);
     const changes = new Map([[main, new TextEncoder().encode(plainSymbols(marked))]]);
     const numbering = zip.text("word/numbering.xml");
     if (numbering) changes.set("word/numbering.xml", new TextEncoder().encode(plainSymbols(numbering)));
@@ -52,6 +53,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
       h: safeElement,
     });
     host.replaceChildren(styles, body);
+    if (charts.length) placeCharts(body, zip, main, charts);
     host.classList.toggle("reflow", reflow);
     setPinchZoom(!reflow);
     finishWord(body, tight);
@@ -147,6 +149,27 @@ const titleOf = (zip: Zip) => {
   const core = zip.xml("docProps/core.xml");
   return core?.getElementsByTagNameNS("*", "title")[0]?.textContent ?? undefined;
 };
+
+/** Charts leave a numbered mark in the text, because the Word renderer would drop them. */
+const markCharts = (xml: string, charts: string[]) =>
+  xml.replace(/<w:drawing\b(?:(?!<\/w:drawing>)[\s\S])*?<c:chart\b[\s\S]*?<\/w:drawing>/g, (drawing) => `<w:t>\uE000${charts.push(drawing) - 1}\uE001</w:t>`);
+
+function placeCharts(body: HTMLElement, zip: Zip, main: string, charts: string[]) {
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const marks: Text[] = [];
+  while (walker.nextNode()) if (walker.currentNode.nodeValue!.includes("\uE000")) marks.push(walker.currentNode as Text);
+  for (const mark of marks) {
+    const drawing = charts[Number(/\uE000(\d+)\uE001/.exec(mark.data)?.[1])];
+    if (!drawing) continue;
+    const size = (name: string) => Number(new RegExp(`<wp:extent\\b[^>]*\\b${name}="(\\d+)"`).exec(drawing)?.[1] ?? 0) / 9525;
+    const id = /<c:chart\b[^>]*\br:id="([^"]+)"/.exec(drawing)?.[1] ?? "";
+    const chart = zip.text(relations(zip, main).get(id)?.target ?? "");
+    const [width, height] = [size("cx"), size("cy")];
+    const box = el("span", { className: "word-chart", style: `width:${width}px;height:${height}px` });
+    mark.replaceWith(box);
+    if (chart && width && height) void import("../lib/charts").then(({ drawChart, themeOf }) => drawChart(box, chart, themeOf(zip, main), width, height));
+  }
+}
 
 /** docx-preview builds its page through this hook. Links and pictures that point outside the file are cut here. */
 const safeElement: typeof defaultOptions.h = (node) => {

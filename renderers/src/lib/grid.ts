@@ -151,9 +151,12 @@ export class Grid {
   }
 
   private pictures(ox: number, oy: number) {
-    return (this.table.pictures ?? []).map(({ url, top, left, width, height }) =>
-      el("img", { src: url, alt: "", className: "grid-picture", style: `left:${left * this.zoom - ox}px;top:${top * this.zoom - oy}px;width:${width * this.zoom}px;height:${height * this.zoom}px` }),
-    );
+    return (this.table.pictures ?? []).map(({ show, top, left, width, height }) => {
+      const node = typeof show === "string" ? el("img", { src: show, alt: "" }) : show;
+      node.className = "grid-picture";
+      node.style.cssText = `left:${left * this.zoom - ox}px;top:${top * this.zoom - oy}px;width:${width}px;height:${height}px;transform:scale(${this.zoom})`;
+      return node;
+    });
   }
 
   private *colHeads(from: number, to: number, shift: number) {

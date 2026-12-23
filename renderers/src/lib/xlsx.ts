@@ -2,7 +2,7 @@
 // Cells are found by scanning the text rather than building a tree, so big sheets open quickly,
 // and each cell remembers where it is in the file, so an edit can replace just that cell.
 import { SSF } from "xlsx";
-import { OpenError } from "../view";
+import { OpenError, el } from "../view";
 import { Calculator, CellError, Unknown, type Value } from "./formula";
 import { type Cell, type CellStyle, type Merge, type Picture, type Table, colName, parseRef } from "./table";
 import { unescape } from "./wordEdit";
@@ -55,7 +55,6 @@ export class Workbook {
     for (const name of descendants(book, "definedName")) if (attr(name, "localSheetId") === undefined) this.names.set((attr(name, "name") ?? "").toLowerCase(), name.textContent ?? "");
     if (!this.sheets.length) throw new OpenError("empty", "This workbook has no sheets.");
     if (this.zip.has("xl/vbaProject.bin")) this.notes.push("This workbook contains macros. Octavo never runs them.");
-    if ([...this.zip.entries.keys()].some((name) => name.startsWith("xl/charts/"))) this.notes.push("Charts are not drawn yet.");
     if ([...this.zip.entries.keys()].some((name) => name.startsWith("xl/pivotTables/"))) this.notes.push("Pivot tables show their last saved values.");
   }
 
@@ -108,6 +107,12 @@ export class Workbook {
     return result;
   }
 
+  /** A cell as it appears, with its formula worked out if need be. */
+  private shown(sheet: number, cell: Raw, row: number, col: number): Cell {
+    const result = cell.formula && (this.changed.size || cell.value === "") ? this.calculate(sheet, row, col) : undefined;
+    return this.display(result === undefined ? cell : { ...cell, ...written(result) });
+  }
+
   table(index: number): Table {
     const { name, part } = this.sheets[index]!;
     const xml = this.source(part);
@@ -149,15 +154,11 @@ export class Workbook {
         return target && /^(https?|mailto):/i.test(target) ? [[(attr(node, "ref") ?? "").split(":")[0]!, target] as const] : [];
       }),
     );
-    const show = (cell: Raw, row: number, col: number) => {
-      const result = cell.formula && (this.changed.size || cell.value === "") ? this.calculate(index, row, col) : undefined;
-      return this.display(result === undefined ? cell : { ...cell, ...written(result) });
-    };
     // Columns nobody set a width for grow until their numbers fit, rather than show #####.
     for (const [row, line] of [...rows].slice(0, 200)) {
       for (const [col, cell] of line) {
         if (colStyles[col] !== undefined || col >= 1024) continue;
-        const { text, numeric } = show(cell, row, col);
+        const { text, numeric } = this.shown(index, cell, row, col);
         if (numeric) widths[col] = Math.min(240, Math.max(widths[col] ?? defaultWidth, width(text.length + 1)));
       }
     }
@@ -166,20 +167,29 @@ export class Workbook {
     const pictures = this.pictures(rels, colWidth, rowHeight);
     const lastMerge = merges.reduce((max, m) => ({ row: Math.max(max.row, m.bottom), col: Math.max(max.col, m.right) }), { row: 0, col: 0 });
 
+    // Charts and pictures can sit below or beside the last cell.
+    const reach = (size: (i: number) => number, end: number) => {
+      let i = 0;
+      for (let at = 0; at < end && i < 5000; i++) at += size(i);
+      return i;
+    };
+    const rowsShown = reach(rowHeight, Math.max(0, ...pictures.map((p) => p.top + p.height)));
+    const colsShown = reach(colWidth, Math.max(0, ...pictures.map((p) => p.left + p.width)));
+
     const locked = child(around, "sheetProtection") !== undefined && attr(child(around, "sheetProtection"), "sheet") === "1";
     const raw = (row: number, col: number) => rows.get(row)?.get(col);
     return {
       name,
       // A few empty rows and columns past the end make a sheet feel like a sheet.
-      rows: Math.max(rows.size ? Math.max(...lastOf(rows.keys())) + 1 : 0, lastMerge.row + 1, 30) + 5,
-      cols: Math.min(Math.max(maxCol + 1, lastMerge.col + 1, 10) + 2, 16384),
+      rows: Math.max(rows.size ? Math.max(...lastOf(rows.keys())) + 1 : 0, lastMerge.row + 1, rowsShown, 30) + 5,
+      cols: Math.min(Math.max(maxCol + 1, lastMerge.col + 1, colsShown, 10) + 2, 16384),
       cell: (row, col) => {
         const cell = raw(row, col);
         if (!cell) {
           const style = this.formats[colStyles[col] ?? 0]?.style;
           return style?.fill || style?.borders ? { text: "", style } : undefined;
         }
-        const shown = show(cell, row, col);
+        const shown = this.shown(index, cell, row, col);
         const link = links.size ? links.get(colName(col) + (row + 1)) : undefined;
         return link ? { ...shown, link } : shown;
       },
@@ -270,6 +280,59 @@ export class Workbook {
     return this.zip.replace(new Map([...this.changed].map(([part, text]) => [part, encoder.encode(text)])));
   }
 
+  /** Charts carry a copy of their numbers, but it can be missing or out of date, so they get the ones in the cells. */
+  private chart(part: string, width: number, height: number): HTMLElement {
+    const box = el("div");
+    const doc = this.zip.xml(part);
+    if (!doc) return box;
+    const make = (name: string, text = "") => Object.assign(doc.createElementNS("http://schemas.openxmlformats.org/drawingml/2006/chart", `c:${name}`), { textContent: text });
+    for (const formula of descendants(doc, "f")) {
+      const source = formula.parentElement!;
+      const role = source.parentElement!;
+      if (!["numRef", "strRef"].includes(source.localName)) continue;
+      const cells = this.area(formula.textContent ?? "");
+      if (!cells) continue;
+      const words = role.localName === "tx" || role.localName === "cat";
+      const cache = make(words ? "strCache" : "numCache");
+      if (!words) cache.append(make("formatCode", cells.find((cell) => cell.format)?.format ?? "General"));
+      const count = make("ptCount");
+      count.setAttribute("val", String(cells.length));
+      cache.append(count);
+      cells.forEach(({ text, number }, i) => {
+        const value = words ? text : number === undefined ? "" : String(number);
+        if (!value) return;
+        const point = make("pt");
+        point.setAttribute("idx", String(i));
+        point.append(make("v", value));
+        cache.append(point);
+      });
+      const next = make(words ? "strRef" : "numRef");
+      next.append(formula, cache);
+      source.replaceWith(next);
+    }
+    const xml = new XMLSerializer().serializeToString(doc);
+    void import("./charts").then(({ drawChart, themeOf }) => drawChart(box, xml, themeOf(this.zip, this.workbookPart), width, height));
+    return box;
+  }
+
+  private area(reference: string) {
+    try {
+      const area = this.calculator.area(reference);
+      if (!area || (area.bottom - area.top + 1) * (area.right - area.left + 1) > 20_000) return;
+      const cells: { text: string; number?: number; format?: string }[] = [];
+      for (let row = area.top; row <= area.bottom; row++)
+        for (let col = area.left; col <= area.right; col++) {
+          const cell = this.read(area.sheet).rows.get(row)?.get(col);
+          const value = this.valueOf(area.sheet, row, col);
+          cells.push({ text: cell ? this.shown(area.sheet, cell, row, col).text : "", number: typeof value === "number" ? value : undefined, format: cell && this.formatOf(cell.style) });
+        }
+      return cells;
+    } catch {
+      // A reference to another workbook, or a formula. The chart's own copy of the numbers stays.
+      return;
+    }
+  }
+
   private pictures(rels: ReturnType<typeof relations>, colWidth: (i: number) => number, rowHeight: (i: number) => number): Picture[] {
     const part = [...rels.values()].find((rel) => rel.type.endsWith("/drawing"))?.target;
     if (!part || !this.zip.has(part)) return [];
@@ -284,16 +347,18 @@ export class Workbook {
       return { left, top };
     };
     return ["twoCellAnchor", "oneCellAnchor"].flatMap((kind) =>
-      children(this.zip.xml(part), kind).flatMap((anchor) => {
-        const target = targets.get(attr(descendants(child(anchor, "pic"), "blip")[0], "embed") ?? "")?.target;
-        const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" }[target?.split(".").pop()?.toLowerCase() ?? ""];
-        const data = type && target ? this.zip.read(target) : undefined;
-        if (!data) return [];
+      children(this.zip.xml(part), kind).flatMap((anchor): Picture[] => {
         const from = point(child(anchor, "from"));
         const to = child(anchor, "to");
         const ext = child(anchor, "ext");
         const size = to ? { width: point(to).left - from.left, height: point(to).top - from.top } : { width: Number(attr(ext, "cx")) / EMU, height: Number(attr(ext, "cy")) / EMU };
-        return [{ url: URL.createObjectURL(new Blob([data.slice()], { type })), ...from, ...size }];
+        const chart = attr(descendants(anchor, "chart")[0], "id");
+        if (chart && size.width > 0 && size.height > 0) return [{ show: this.chart(targets.get(chart)?.target ?? "", size.width, size.height), ...from, ...size }];
+        const target = targets.get(attr(descendants(child(anchor, "pic"), "blip")[0], "embed") ?? "")?.target;
+        const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" }[target?.split(".").pop()?.toLowerCase() ?? ""];
+        const data = type && target ? this.zip.read(target) : undefined;
+        if (!data) return [];
+        return [{ show: URL.createObjectURL(new Blob([data.slice()], { type })), ...from, ...size }];
       }),
     );
   }
