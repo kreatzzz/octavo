@@ -43,7 +43,10 @@ struct HomeView: View {
                     .controlSize(.large)
                     .padding(.bottom, 8)
             }
-            .navigationDestination(for: Reader.self) { ReaderView(reader: $0) }
+            .navigationDestination(for: Reader.self) { reader in
+                // A saved file takes the place of the one on screen. Without an id of its own, the old page would stay.
+                ReaderView(reader: reader).id(reader.id)
+            }
         }
         .onChange(of: app.path) { old, new in app.popped(from: old, to: new) }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { if case .success(let url) = $0 { app.open(url) } }

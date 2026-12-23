@@ -118,7 +118,9 @@ final class ScreenshotTests: XCTestCase {
         replace.tap()
         let end = Date().addingTimeInterval(15)
         while Date() < end, (try? Data(contentsOf: copy)) == before { Thread.sleep(forTimeInterval: 0.3) }
-        picture("edited-\(name)", wait: 1.5)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(outcome(app), "reader-ready", "\(name) opens again after saving")
+        picture("edited-\(name)", wait: 1)
         return (before, try Data(contentsOf: copy))
     }
 
