@@ -81,11 +81,16 @@ jobs:
         run: |
           mkdir -p "$GITHUB_WORKSPACE/screens"
           set -o pipefail
-          TEST_RUNNER_OCTAVO_SCREENS="$GITHUB_WORKSPACE/screens" TEST_RUNNER_OCTAVO_FIXTURES="$GITHUB_WORKSPACE/fixtures/out" \
-          xcodebuild test-without-building -project Octavo.xcodeproj -scheme Octavo -destination "$DEVICE" \
-            -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
-            $(printf -- '-only-testing:OctavoUITests/ScreenshotTests/%s ' ${{ matrix.tests }}) \
-            2>&1 | tee test.log | grep -E "error:|Test Case|failed|TEST"
+          xcrun simctl bootstatus booted
+          run() {
+            TEST_RUNNER_OCTAVO_SCREENS="$GITHUB_WORKSPACE/screens" TEST_RUNNER_OCTAVO_FIXTURES="$GITHUB_WORKSPACE/fixtures/out" \
+            xcodebuild test-without-building -project Octavo.xcodeproj -scheme Octavo -destination "$DEVICE" \
+              -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
+              $(printf -- '-only-testing:OctavoUITests/ScreenshotTests/%s ' ${{ matrix.tests }}) \
+              2>&1 | tee test.log | grep -E "error:|Test Case|failed|TEST"
+          }
+          # On a slow Mac the test runner itself can fail to start. Only then is a second try fair.
+          run || { grep -q "failed to initialize for UI testing" test.log && run; }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
