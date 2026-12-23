@@ -1,0 +1,35 @@
+import hljs from "highlight.js/lib/common";
+import MarkdownIt from "markdown-it";
+import { clean, dropRemoteImages, headings } from "../lib/clean";
+import { decodeText } from "../lib/text";
+import { type Opener, el } from "../view";
+
+export const open: Opener = async ({ bytes }, root) => {
+  const md = new MarkdownIt({
+    html: true,
+    linkify: true,
+    highlight: (code, language) => (hljs.getLanguage(language) ? hljs.highlight(code, { language }).value : ""),
+  });
+  let { text } = decodeText(bytes);
+  // Front matter is for site generators, not readers.
+  text = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
+  const prose = el("article", { className: "prose" });
+  prose.append(clean(md.render(text)));
+  for (const item of prose.querySelectorAll("li")) {
+    const first = item.firstChild instanceof HTMLParagraphElement ? item.firstChild.firstChild : item.firstChild;
+    const box = first instanceof Text && /^\[([ xX])\]\s/.exec(first.data);
+    if (!box) continue;
+    (first as Text).data = (first as Text).data.slice(4);
+    first!.before(el("input", { type: "checkbox", checked: box[1] !== " ", disabled: true }), " ");
+    item.style.listStyle = "none";
+  }
+  const missing = dropRemoteImages(prose);
+  root.append(prose);
+  const outline = headings(prose);
+  return {
+    title: outline[0]?.level === 0 ? outline[0].title : undefined,
+    outline,
+    can: { textSize: true },
+    notes: missing ? ["Pictures stored outside this file are not shown."] : [],
+  };
+};

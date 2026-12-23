@@ -1,0 +1,163 @@
+// Opens one document per page load. The native app loads this page, waits for `ready`, then sends `open`.
+import { type FromHost, type OpenRequest, type Theme, send, sendFile } from "./host";
+import { Finder } from "./lib/finder";
+import { OpenError, type Opener, type View } from "./view";
+
+const openers: Record<string, () => Promise<{ open: Opener }>> = {
+  word: () => import("./views/word"),
+  sheet: () => import("./views/sheet"),
+  slides: () => import("./views/slides"),
+  text: () => import("./views/text"),
+  markdown: () => import("./views/markdown"),
+  html: () => import("./views/html"),
+  odt: () => import("./views/odf"),
+  odp: () => import("./views/odf"),
+  rtf: () => import("./views/rtf"),
+  legacy: () => import("./views/legacy"),
+  ebook: () => import("./views/ebook"),
+  comic: () => import("./views/comic"),
+  email: () => import("./views/email"),
+  calendar: () => import("./views/cards"),
+  contact: () => import("./views/cards"),
+  font: () => import("./views/font"),
+  database: () => import("./views/database"),
+  image: () => import("./views/image"),
+  bytes: () => import("./views/bytes"),
+};
+
+const root = document.getElementById("root")!;
+let view: View = {};
+let finder = new Finder(() => [root]);
+let busy = false;
+
+function applyTheme(theme: Theme) {
+  const style = document.documentElement.style;
+  document.documentElement.classList.toggle("dark", theme.dark);
+  style.colorScheme = theme.dark ? "dark" : "light";
+  for (const key of ["canvas", "surface", "ink", "ink2", "accent"] as const) style.setProperty(`--${key}`, theme[key]);
+  style.setProperty("--top", `${theme.top}px`);
+  style.setProperty("--bottom", `${theme.bottom}px`);
+  style.setProperty("--text-scale", String(theme.textScale));
+  view.setTheme?.(theme);
+}
+
+async function open(request: OpenRequest) {
+  applyTheme(request.theme);
+  document.documentElement.dataset.kind = request.kind;
+  document.documentElement.style.setProperty("--text-size", String(request.options?.textSize ?? 1));
+  try {
+    const response = await fetch(request.url);
+    if (!response.ok) throw new OpenError("damaged", "The file could not be read.");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!bytes.length) throw new OpenError("empty", "This file is empty.");
+    const ext = request.name.split(".").pop()?.toLowerCase() ?? "";
+    const load = openers[request.kind] ?? openers.bytes!;
+    const { open } = await load();
+    view = await open({ bytes, name: request.name, ext, request }, root);
+    send({
+      type: "opened",
+      title: view.title?.trim() || undefined,
+      outline: view.outline ?? [],
+      can: { search: true, ...view.can },
+      notes: view.notes ?? [],
+    });
+    if (request.fraction) {
+      const { fraction } = request;
+      if (view.restore) view.restore(fraction);
+      else requestAnimationFrame(() => scrollTo(0, fraction * (document.documentElement.scrollHeight - innerHeight)));
+    }
+    if (!view.ownPlace) {
+      reportScroll();
+      addEventListener("scroll", reportScroll, { passive: true });
+    }
+  } catch (error) {
+    root.replaceChildren();
+    if (error instanceof OpenError) send({ type: "failed", reason: error.reason, detail: error.message });
+    else {
+      console.error(error);
+      send({ type: "failed", reason: "damaged", detail: error instanceof Error ? error.message : String(error) });
+    }
+  }
+}
+
+let scheduled = false;
+function reportScroll() {
+  if (scheduled) return;
+  scheduled = true;
+  requestAnimationFrame(() => {
+    scheduled = false;
+    const range = document.documentElement.scrollHeight - innerHeight;
+    const fraction = range > 8 ? Math.min(1, Math.max(0, scrollY / range)) : 1;
+    // Documents made of pages say which one is in view; the rest say how far along you are.
+    const pages = root.querySelectorAll<HTMLElement>("[data-page]");
+    if (pages.length) {
+      let index = 0;
+      // Halfway down the screen decides, except at the very end, where the last page wins.
+      if (fraction >= 0.999 && range > 8) index = pages.length - 1;
+      else
+        for (let low = 0, high = pages.length - 1; low <= high; ) {
+          const middle = (low + high) >> 1;
+          if (pages[middle]!.getBoundingClientRect().top <= innerHeight / 2) {
+            index = middle;
+            low = middle + 1;
+          } else high = middle - 1;
+        }
+      send({ type: "place", index, count: pages.length, label: `${index + 1} of ${pages.length}`, fraction });
+    } else send({ type: "place", index: 0, count: 0, label: range > 8 ? `${Math.round(fraction * 100)}%` : "", fraction });
+  });
+}
+
+async function receive(message: FromHost) {
+  switch (message.type) {
+    case "open":
+      return open(message);
+    case "theme":
+      return applyTheme(message.theme);
+    case "options":
+      if (message.options.textSize) document.documentElement.style.setProperty("--text-size", String(message.options.textSize));
+      view.setOptions?.(message.options);
+      if (!view.ownPlace) reportScroll();
+      return;
+    case "find":
+      return view.find ? view.find(message.query) : finder.find(message.query);
+    case "findStep":
+      return view.findStep ? view.findStep(message.by) : finder.step(message.by);
+    case "goTo":
+      if (view.goTo) return view.goTo(message.id);
+      return document.getElementById(message.id)?.scrollIntoView({ block: "start" });
+    case "goToIndex":
+      if (view.goToIndex) return view.goToIndex(message.index);
+      return root.querySelectorAll("[data-page]")[message.index]?.scrollIntoView({ block: "start" });
+    case "edit":
+      return view.setEditing?.(message.on);
+    case "save":
+      if (busy || !view.save) return;
+      busy = true;
+      try {
+        sendFile(await view.save());
+      } finally {
+        busy = false;
+      }
+  }
+}
+
+window.octavo = { receive: (message) => void receive(typeof message === "string" ? (JSON.parse(message) as FromHost) : message) };
+
+// A plain tap shows or hides the app's controls. Links are handed to the app, which asks before leaving.
+addEventListener("click", (event) => {
+  const target = event.target as Element;
+  const link = target.closest?.("a[href]");
+  if (link) {
+    event.preventDefault();
+    const href = link.getAttribute("href") ?? "";
+    if (href.startsWith("#")) document.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView();
+    else if (/^(https?|mailto|tel):/i.test(href)) send({ type: "link", url: href });
+    return;
+  }
+  if (target.closest?.("button, input, textarea, select, summary, label, audio, video, [contenteditable=plaintext-only], [data-no-tap]")) return;
+  if (!getSelection()?.isCollapsed) return;
+  send({ type: "tap" });
+});
+addEventListener("submit", (event) => event.preventDefault());
+
+send({ type: "ready" });

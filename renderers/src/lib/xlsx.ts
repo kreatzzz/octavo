@@ -1,0 +1,421 @@
+// Reads modern Excel workbooks: values, number formats, styles, merges, frozen panes and pictures.
+// Cells are found by scanning the text rather than building a tree, so big sheets open quickly,
+// and each cell remembers where it is in the file, so an edit can replace just that cell.
+import { SSF } from "xlsx";
+import { OpenError } from "../view";
+import { type Cell, type CellStyle, type Merge, type Picture, type Table, colName, parseRef } from "./table";
+import { unescape } from "./wordEdit";
+import { Zip, attr, child, children, descendants, parseXml, relations } from "./zip";
+
+const MAX_CELLS = 1_500_000;
+const INDEXED = "000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 800000 008000 000080 808000 800080 008080 C0C0C0 808080 9999FF 993366 FFFFCC CCFFFF 660066 FF8080 0066CC CCCCFF 000080 FF00FF FFFF00 00FFFF 800080 800000 008080 0000FF 00CCFF CCFFFF CCFFCC FFFF99 99CCFF FF99CC CC99FF FFCC99 3366FF 33CCCC 99CC00 FFCC00 FF9900 FF6600 666699 969696 003366 339966 003300 333300 993300 993366 333399 333333".split(" ");
+
+type Raw = { style: number; type: string; value: string; formula?: string };
+type Format = { style?: CellStyle; format: string | number };
+
+export class Workbook {
+  readonly sheets: { name: string; part: string; hidden: boolean }[] = [];
+  readonly notes: string[] = [];
+  readonly zip: Zip;
+  private shared: string[] = [];
+  private formats: Format[] = [];
+  private theme: string[] = [];
+  private date1904 = false;
+  private workbookPart: string;
+  private changed = new Map<string, string>();
+
+  constructor(bytes: Uint8Array) {
+    this.zip = new Zip(bytes);
+    const root = [...relations(this.zip, "").values()].find((rel) => rel.type.endsWith("/officeDocument"));
+    this.workbookPart = root?.target ?? "xl/workbook.xml";
+    const book = this.zip.xml(this.workbookPart);
+    if (!book) throw new OpenError("damaged", "This doesn't contain a workbook.");
+    this.date1904 = /^(1|true)$/.test(attr(child(book, "workbookPr"), "date1904") ?? "");
+    const rels = relations(this.zip, this.workbookPart);
+    const partOf = (type: string) => [...rels.values()].find((rel) => rel.type.endsWith(type))?.target ?? "";
+    this.theme = readTheme(this.zip.xml(partOf("/theme")));
+    this.shared = readShared(this.zip.text(partOf("/sharedStrings")));
+    this.readStyles(this.zip.xml(partOf("/styles")));
+    for (const sheet of children(child(book, "sheets"), "sheet")) {
+      const rel = rels.get(sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? attr(sheet, "id") ?? "");
+      if (rel?.type.endsWith("/worksheet")) this.sheets.push({ name: attr(sheet, "name") ?? "Sheet", part: rel.target, hidden: (attr(sheet, "state") ?? "visible") !== "visible" });
+    }
+    if (!this.sheets.length) throw new OpenError("empty", "This workbook has no sheets.");
+    if (this.zip.has("xl/vbaProject.bin")) this.notes.push("This workbook contains macros. Octavo never runs them.");
+    if ([...this.zip.entries.keys()].some((name) => name.startsWith("xl/charts/"))) this.notes.push("Charts are not drawn yet.");
+    if ([...this.zip.entries.keys()].some((name) => name.startsWith("xl/pivotTables/"))) this.notes.push("Pivot tables show their last saved values.");
+  }
+
+  get signed() {
+    return this.zip.has("_xmlsignatures/origin.sigs");
+  }
+
+  private source(part: string) {
+    const text = this.changed.get(part) ?? this.zip.text(part);
+    if (text === undefined) throw new OpenError("damaged", "A sheet is missing from this workbook.");
+    return text;
+  }
+
+  table(index: number): Table {
+    const { name, part } = this.sheets[index]!;
+    const xml = this.source(part);
+    const dataStart = xml.search(/<(\w+:)?sheetData[\s/>]/);
+    const dataEnd = Math.max(xml.lastIndexOf("</sheetData>"), xml.lastIndexOf(":sheetData>"));
+    // Everything except the cells is small, so it can go through the normal parser.
+    const around = parseXml(dataStart < 0 ? xml : xml.slice(0, dataStart) + (dataEnd > dataStart ? xml.slice(xml.indexOf(">", dataEnd) + 1) : xml.slice(xml.indexOf(">", dataStart) + 1)));
+    const { rows, heights, maxCol, cut } = readCells(xml);
+    if (cut && !this.notes.includes(cut)) this.notes.push(cut);
+
+    const format = child(around, "sheetFormatPr");
+    const defaultHeight = (Number(attr(format, "defaultRowHeight")) || 15) * (4 / 3);
+    const width = (chars: number) => Math.round(chars * 7 + 5);
+    const defaultWidth = width(Number(attr(format, "defaultColWidth")) || (Number(attr(format, "baseColWidth")) || 8) + 0.43);
+    const widths: number[] = [];
+    const colStyles: number[] = [];
+    for (const col of children(child(around, "cols"), "col")) {
+      const from = Number(attr(col, "min")) - 1;
+      const to = Math.min(Number(attr(col, "max")) - 1, 16383);
+      const size = attr(col, "hidden") === "1" ? 0 : attr(col, "width") ? width(Number(attr(col, "width"))) : defaultWidth;
+      for (let i = from; i <= to && i < 1024; i++) {
+        widths[i] = size;
+        colStyles[i] = Number(attr(col, "style") ?? 0);
+      }
+    }
+    const merges: Merge[] = descendants(around, "mergeCell").map((node) => {
+      const [from, to = from] = (attr(node, "ref") ?? "A1").split(":");
+      const a = parseRef(from!);
+      const b = parseRef(to!);
+      return { top: a.row, left: a.col, bottom: b.row, right: b.col };
+    });
+    const view = descendants(around, "sheetView")[0];
+    const pane = child(view, "pane");
+    const frozen = attr(pane, "state")?.startsWith("frozen");
+    const rels = relations(this.zip, part);
+    const links = new Map(
+      descendants(around, "hyperlink").flatMap((node) => {
+        const target = rels.get(attr(node, "id") ?? "")?.target;
+        return target && /^(https?|mailto):/i.test(target) ? [[(attr(node, "ref") ?? "").split(":")[0]!, target] as const] : [];
+      }),
+    );
+    const colWidth = (col: number) => widths[col] ?? defaultWidth;
+    const rowHeight = (row: number) => heights.get(row) ?? defaultHeight;
+    const pictures = this.pictures(rels, colWidth, rowHeight);
+    const lastMerge = merges.reduce((max, m) => ({ row: Math.max(max.row, m.bottom), col: Math.max(max.col, m.right) }), { row: 0, col: 0 });
+
+    const locked = child(around, "sheetProtection") !== undefined && attr(child(around, "sheetProtection"), "sheet") === "1";
+    const raw = (row: number, col: number) => rows.get(row)?.get(col);
+    return {
+      name,
+      // A few empty rows and columns past the end make a sheet feel like a sheet.
+      rows: Math.max(rows.size ? Math.max(...lastOf(rows.keys())) + 1 : 0, lastMerge.row + 1, 30) + 5,
+      cols: Math.min(Math.max(maxCol + 1, lastMerge.col + 1, 10) + 2, 16384),
+      cell: (row, col) => {
+        const cell = raw(row, col);
+        if (!cell) {
+          const style = this.formats[colStyles[col] ?? 0]?.style;
+          return style?.fill || style?.borders ? { text: "", style } : undefined;
+        }
+        const shown = this.display(cell);
+        const link = links.size ? links.get(colName(col) + (row + 1)) : undefined;
+        return link ? { ...shown, link } : shown;
+      },
+      colWidth,
+      rowHeight,
+      merges,
+      frozenRows: frozen ? Number(attr(pane, "ySplit") ?? 0) : 0,
+      frozenCols: frozen ? Number(attr(pane, "xSplit") ?? 0) : 0,
+      gridLines: attr(view, "showGridLines") !== "0",
+      pictures,
+      canEdit: (row, col) => !locked && !raw(row, col)?.formula && !merges.some((m) => row >= m.top && row <= m.bottom && col >= m.left && col <= m.right && (row !== m.top || col !== m.left)),
+      editValue: (row, col) => {
+        const cell = raw(row, col);
+        if (!cell) return "";
+        // Dates are stored as day counts, so they are edited as the text people see.
+        return cell.type === "n" && !SSF.is_date(String(this.formatOf(cell.style))) ? cell.value : this.display(cell).text;
+      },
+    };
+  }
+
+  private formatOf(style: number) {
+    const format = this.formats[style]?.format ?? "General";
+    return typeof format === "number" ? ((SSF.get_table() as Record<number, string>)[format] ?? "General") : format;
+  }
+
+  private display(cell: Raw): Cell {
+    const { style, format } = this.formats[cell.style] ?? { format: 0 };
+    const base = { style, formula: cell.formula };
+    switch (cell.type) {
+      case "s":
+        return { ...base, text: this.shared[Number(cell.value)] ?? "" };
+      case "b":
+        return { ...base, text: cell.value === "1" ? "TRUE" : "FALSE", style: { align: "center", ...style } };
+      case "e":
+        return { ...base, text: cell.value, style: { align: "center", ...style } };
+      case "n": {
+        if (cell.value === "") return { ...base, text: "" };
+        const number = Number(cell.value);
+        let text = cell.value;
+        let color: string | undefined;
+        try {
+          const code = this.formatOf(cell.style);
+          text = SSF.format(typeof format === "number" ? format : code, number, { date1904: this.date1904 });
+          // Formats can carry a colour, most often red for negatives.
+          const section = code.split(";")[number < 0 ? 1 : 0] ?? "";
+          color = /\[(red|blue|green|magenta|cyan|yellow)\]/i.exec(section)?.[1]?.toLowerCase();
+        } catch {
+          // An odd format code. The plain number is still right.
+        }
+        return { ...base, text, numeric: true, style: color ? { ...style, color } : style };
+      }
+      default:
+        return { ...base, text: cell.value };
+    }
+  }
+
+  /** Writes one value into the sheet. Everything else in the file stays byte for byte as it was. */
+  setCell(index: number, row: number, col: number, input: string) {
+    const { part } = this.sheets[index]!;
+    const xml = this.source(part);
+    const ref = colName(col) + (row + 1);
+    const found = findCell(xml, row, col);
+    const trimmed = input.trim();
+    const plain = trimmed.replaceAll(",", "");
+    const style = found.style ? ` s="${found.style}"` : "";
+    const p = found.prefix;
+    let body: string;
+    if (!trimmed) body = style ? `<${p}c r="${ref}"${style}/>` : "";
+    else if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(plain) && !/^0\d/.test(plain)) body = `<${p}c r="${ref}"${style}><${p}v>${Number(plain)}</${p}v></${p}c>`;
+    else {
+      const text = input.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      body = `<${p}c r="${ref}"${style} t="inlineStr"><${p}is><${p}t xml:space="preserve">${text}</${p}t></${p}is></${p}c>`;
+    }
+    this.changed.set(part, xml.slice(0, found.start) + found.before + body + found.after + xml.slice(found.end));
+    // Formulas elsewhere may depend on this cell. This asks the next spreadsheet app to work them out again.
+    const book = this.source(this.workbookPart);
+    if (!/fullCalcOnLoad="1"/.test(book))
+      this.changed.set(
+        this.workbookPart,
+        /<(\w+:)?calcPr\b/.test(book) ? book.replace(/<((?:\w+:)?calcPr)\b/, '<$1 fullCalcOnLoad="1"') : book.replace(/(<\/(?:\w+:)?definedNames>|<\/(?:\w+:)?sheets>)(?![\s\S]*<\/(?:\w+:)?definedNames>)/, '$1<calcPr fullCalcOnLoad="1"/>'),
+      );
+  }
+
+  save() {
+    const encoder = new TextEncoder();
+    return this.zip.replace(new Map([...this.changed].map(([part, text]) => [part, encoder.encode(text)])));
+  }
+
+  private pictures(rels: ReturnType<typeof relations>, colWidth: (i: number) => number, rowHeight: (i: number) => number): Picture[] {
+    const part = [...rels.values()].find((rel) => rel.type.endsWith("/drawing"))?.target;
+    if (!part || !this.zip.has(part)) return [];
+    const targets = relations(this.zip, part);
+    const EMU = 9525;
+    const point = (node: Element | undefined) => {
+      const number = (name: string) => Number(child(node, name)?.textContent ?? 0);
+      let left = number("colOff") / EMU;
+      let top = number("rowOff") / EMU;
+      for (let i = 0; i < Math.min(number("col"), 16384); i++) left += colWidth(i);
+      for (let i = 0; i < Math.min(number("row"), 1048576); i++) top += rowHeight(i);
+      return { left, top };
+    };
+    return ["twoCellAnchor", "oneCellAnchor"].flatMap((kind) =>
+      children(this.zip.xml(part), kind).flatMap((anchor) => {
+        const target = targets.get(attr(descendants(child(anchor, "pic"), "blip")[0], "embed") ?? "")?.target;
+        const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" }[target?.split(".").pop()?.toLowerCase() ?? ""];
+        const data = type && target ? this.zip.read(target) : undefined;
+        if (!data) return [];
+        const from = point(child(anchor, "from"));
+        const to = child(anchor, "to");
+        const ext = child(anchor, "ext");
+        const size = to ? { width: point(to).left - from.left, height: point(to).top - from.top } : { width: Number(attr(ext, "cx")) / EMU, height: Number(attr(ext, "cy")) / EMU };
+        return [{ url: URL.createObjectURL(new Blob([data.slice()], { type })), ...from, ...size }];
+      }),
+    );
+  }
+
+  private color(node: Element | undefined): string | undefined {
+    if (!node || attr(node, "auto") === "1") return;
+    const rgb = attr(node, "rgb");
+    const themed = attr(node, "theme");
+    const indexed = attr(node, "indexed");
+    const base = rgb ? rgb.slice(-6) : themed !== undefined ? this.theme[Number(themed)] : indexed !== undefined ? INDEXED[Number(indexed)] : undefined;
+    if (!base) return;
+    return tint(base, Number(attr(node, "tint") ?? 0));
+  }
+
+  private readStyles(doc: Document | undefined) {
+    if (!doc) return;
+    const custom = new Map(children(child(doc, "numFmts"), "numFmt").map((node) => [Number(attr(node, "numFmtId")), attr(node, "formatCode") ?? "General"]));
+    const on = (node: Element | undefined) => node !== undefined && !/^(0|false)$/.test(attr(node, "val") ?? "1");
+    const fonts = children(child(doc, "fonts"), "font").map((font): CellStyle => ({
+      bold: on(child(font, "b")) || undefined,
+      italic: on(child(font, "i")) || undefined,
+      underline: (child(font, "u") && attr(child(font, "u"), "val") !== "none") || undefined,
+      strike: on(child(font, "strike")) || undefined,
+      size: Number(attr(child(font, "sz"), "val")) || undefined,
+      font: attr(child(font, "name"), "val")?.replace(/["\\]/g, ""),
+      color: this.color(child(font, "color")),
+    }));
+    // Text in the theme's own black follows light and dark mode instead of being fixed.
+    for (const font of fonts) if (font.color === "#000000") font.color = undefined;
+    const fills = children(child(doc, "fills"), "fill").map((fill) => {
+      const pattern = child(fill, "patternFill");
+      const stop = child(child(fill, "gradientFill"), "stop");
+      if (stop) return this.color(child(stop, "color"));
+      return !pattern || ["none", undefined].includes(attr(pattern, "patternType")) ? undefined : (this.color(child(pattern, "fgColor")) ?? this.color(child(pattern, "bgColor")));
+    });
+    const borders = children(child(doc, "borders"), "border").map((border) => {
+      const sides = ["top", "right", "bottom", "left"].map((side) => {
+        const node = child(border, side);
+        const style = attr(node, "style");
+        if (!style || style === "none") return;
+        const line = style === "double" ? "3px double" : /dash/i.test(style) ? "1px dashed" : /dot|hair/i.test(style) ? "1px dotted" : /thick/.test(style) ? "3px solid" : /medium/i.test(style) ? "2px solid" : "1px solid";
+        return `${line} ${this.color(child(node, "color")) ?? "var(--ink)"}`;
+      });
+      return sides.some(Boolean) ? sides : undefined;
+    });
+    this.formats = children(child(doc, "cellXfs"), "xf").map((xf) => {
+      const id = Number(attr(xf, "numFmtId") ?? 0);
+      const alignment = child(xf, "alignment");
+      const horizontal = attr(alignment, "horizontal");
+      const vertical = attr(alignment, "vertical");
+      const fill = fills[Number(attr(xf, "fillId") ?? 0)];
+      const font = fonts[Number(attr(xf, "fontId") ?? 0)] ?? {};
+      const style: CellStyle = {
+        ...font,
+        // On a fixed background colour, black text has to stay black in dark mode too.
+        color: font.color ?? (fill ? "#000000" : undefined),
+        fill,
+        borders: borders[Number(attr(xf, "borderId") ?? 0)],
+        align: horizontal === "center" || horizontal === "centerContinuous" ? "center" : horizontal === "right" ? "right" : horizontal === "left" || horizontal === "justify" ? "left" : undefined,
+        vertical: vertical === "top" ? "top" : vertical === "center" ? "middle" : undefined,
+        wrap: attr(alignment, "wrapText") === "1" || undefined,
+        indent: Number(attr(alignment, "indent")) || undefined,
+      };
+      return { format: custom.get(id) ?? id, style };
+    });
+  }
+}
+
+/** The largest key without spreading a huge iterator into arguments. */
+function lastOf(keys: Iterable<number>): [number] {
+  let last = 0;
+  for (const key of keys) if (key > last) last = key;
+  return [last];
+}
+
+function readCells(xml: string) {
+  const rows = new Map<number, Map<number, Raw>>();
+  const heights = new Map<number, number>();
+  let maxCol = 0;
+  let count = 0;
+  let row = -1;
+  let col = -1;
+  let current: Map<number, Raw> | undefined;
+  let cut: string | undefined;
+  const tag = /<(?:\w+:)?(row|c)\b((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
+  const get = (attrs: string, name: string) => new RegExp(`(?:^|\\s)${name}=["']([^"']*)["']`).exec(attrs)?.[1];
+  for (let match = tag.exec(xml); match; match = tag.exec(xml)) {
+    const [, name, attrs = "", empty] = match;
+    if (name === "row") {
+      row = Number(get(attrs, "r") ?? row + 2) - 1;
+      col = -1;
+      if (get(attrs, "hidden") === "1") heights.set(row, 0);
+      else {
+        const height = get(attrs, "ht");
+        if (height) heights.set(row, Number(height) * (4 / 3));
+      }
+      current = undefined;
+      continue;
+    }
+    const ref = get(attrs, "r");
+    col = ref ? parseRef(ref).col : col + 1;
+    const cell: Raw = { style: Number(get(attrs, "s") ?? 0), type: get(attrs, "t") ?? "n", value: "" };
+    if (!empty) {
+      const end = xml.indexOf("</", tag.lastIndex) < 0 ? xml.length : endOfCell(xml, tag.lastIndex);
+      const inner = xml.slice(tag.lastIndex, end);
+      tag.lastIndex = end;
+      if (cell.type === "inlineStr") cell.value = [...inner.matchAll(/<(?:\w+:)?t\b[^>]*>([^<]*)</g)].map((t) => unescape(t[1]!)).join("");
+      else {
+        cell.value = unescape(/<(?:\w+:)?v\b[^>]*>([^<]*)</.exec(inner)?.[1] ?? "");
+        const formula = /<(?:\w+:)?f\b[^>]*?(?:\/>|>([^<]*)<)/.exec(inner);
+        if (formula) cell.formula = unescape(formula[1] ?? "") || "shared formula";
+      }
+    }
+    if (!current) {
+      current = rows.get(row) ?? new Map();
+      rows.set(row, current);
+    }
+    current.set(col, cell);
+    if (col > maxCol && (cell.value || cell.style)) maxCol = col;
+    if (++count > MAX_CELLS) {
+      cut = `This workbook is very large. A sheet is shown up to row ${row + 1}.`;
+      break;
+    }
+  }
+  return { rows, heights, maxCol, cut };
+}
+
+function endOfCell(xml: string, from: number) {
+  const close = /<\/(?:\w+:)?c>/g;
+  close.lastIndex = from;
+  return close.exec(xml)?.index ?? xml.length;
+}
+
+/** Finds a cell's text in the sheet, or the exact spot where it would have to go. */
+function findCell(xml: string, row: number, col: number) {
+  const prefix = /<(\w+:)?sheetData[\s/>]/.exec(xml)?.[1] ?? "";
+  const rowTag = new RegExp(`<${prefix}row\\b([^>]*?)(/?)>`, "g");
+  const none = { prefix, style: "", before: "", after: "" };
+  const wrap = { before: `<${prefix}row r="${row + 1}">`, after: `</${prefix}row>` };
+  for (let match = rowTag.exec(xml); match; match = rowTag.exec(xml)) {
+    const number = Number(/\br="(\d+)"/.exec(match[1]!)?.[1]) - 1;
+    if (Number.isNaN(number)) throw new Error("This sheet can't be edited safely.");
+    if (number < row) continue;
+    if (number > row) return { ...none, ...wrap, start: match.index, end: match.index };
+    const open = match.index + match[0].length;
+    if (match[2]) return { ...none, start: open - 2, end: open, before: ">", after: `</${prefix}row>` };
+    const rowEnd = xml.indexOf(`</${prefix}row>`, open);
+    const cellTag = new RegExp(`<${prefix}c\\b([^>]*?)(/?)>`, "g");
+    cellTag.lastIndex = open;
+    for (let cell = cellTag.exec(xml); cell && cell.index < rowEnd; cell = cellTag.exec(xml)) {
+      const ref = /\br="([A-Z]+\d+)"/.exec(cell[1]!)?.[1];
+      if (!ref) throw new Error("This sheet can't be edited safely.");
+      const at = parseRef(ref).col;
+      const close = `</${prefix}c>`;
+      const end = cell[2] ? cell.index + cell[0].length : xml.indexOf(close, cell.index) + close.length;
+      if (at === col) return { ...none, start: cell.index, end, style: /\bs="(\d+)"/.exec(cell[1]!)?.[1] ?? "" };
+      if (at > col) return { ...none, start: cell.index, end: cell.index };
+      cellTag.lastIndex = end;
+    }
+    return { ...none, start: rowEnd, end: rowEnd };
+  }
+  const end = xml.indexOf(`</${prefix}sheetData>`);
+  if (end >= 0) return { ...none, ...wrap, start: end, end };
+  const emptyData = new RegExp(`<${prefix}sheetData\\s*/>`).exec(xml);
+  if (!emptyData) throw new Error("This sheet can't be edited safely.");
+  return { ...none, start: emptyData.index, end: emptyData.index + emptyData[0].length, before: `<${prefix}sheetData>${wrap.before}`, after: `${wrap.after}</${prefix}sheetData>` };
+}
+
+function readShared(xml: string | undefined): string[] {
+  if (!xml) return [];
+  // Phonetic hints for Japanese text sit next to the words and aren't part of them.
+  return [...xml.matchAll(/<(?:\w+:)?si\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?si>)/g)].map(([, item = ""]) =>
+    [...item.replace(/<(\w+:)?rPh\b[\s\S]*?<\/(\w+:)?rPh>/g, "").matchAll(/<(?:\w+:)?t\b[^>]*>([^<]*)</g)].map((t) => unescape(t[1]!)).join(""),
+  );
+}
+
+function readTheme(doc: Document | undefined): string[] {
+  const scheme = descendants(doc, "clrScheme")[0];
+  const value = (name: string) => {
+    const node = child(scheme, name)?.firstElementChild;
+    return attr(node, "lastClr") ?? attr(node, "val") ?? "000000";
+  };
+  // Excel numbers the first four in a different order from the file.
+  return ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"].map(value);
+}
+
+function tint(hex: string, amount: number) {
+  const channels = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  const mixed = channels.map((c) => Math.round(amount < 0 ? c * (1 + amount) : c + (255 - c) * amount));
+  return `#${mixed.map((c) => Math.min(255, Math.max(0, c)).toString(16).padStart(2, "0")).join("")}`;
+}

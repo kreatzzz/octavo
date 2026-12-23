@@ -1,0 +1,140 @@
+// Opens every test file in a phone-sized headless browser, checks what the renderer reports, and saves a screenshot.
+//   bun run build && bun scripts/check.ts [name filter]
+import { type Browser, chromium } from "playwright";
+import type { FromHost, ToHost } from "../src/host";
+
+const fixtures = `${import.meta.dir}/../../fixtures/out`;
+const dist = `${import.meta.dir}/../dist`;
+const shots = `${import.meta.dir}/../../screens/renderers`;
+const theme = (dark: boolean) => ({
+  dark, top: 64, bottom: 88, textScale: 1,
+  canvas: dark ? "#161618" : "#E8E8ED", surface: dark ? "#000000" : "#FFFFFF", ink: dark ? "#F5F5F7" : "#1D1D1F", ink2: dark ? "#A1A1A6" : "#6E6E73", accent: dark ? "#0A84FF" : "#007AFF",
+});
+
+type Case = { file: string; kind: string; dark?: boolean; fails?: string; find?: [string, number]; options?: { reflow?: boolean }; has?: string; outline?: number; width?: number; goTo?: number };
+const cases: Case[] = [
+  { file: "history.docx", kind: "word", find: ["octavo", 5], outline: 11 },
+  { file: "history.docx", kind: "word", options: { reflow: true }, has: "Duodecimo" },
+  { file: "macros.docm", kind: "word", has: "Chapter 5" },
+  { file: "damaged.docx", kind: "word", fails: "damaged" },
+  { file: "locked.docx", kind: "word", fails: "password" },
+  { file: "budget.xlsx", kind: "sheet", find: ["Year", 1], outline: 2 },
+  { file: "budget.xlsx", kind: "sheet", dark: true },
+  { file: "budget.xlsx", kind: "sheet", goTo: 1, has: "100" },
+  { file: "locked.xlsx", kind: "sheet", fails: "password" },
+  { file: "old.xls", kind: "sheet", has: "R4" },
+  { file: "paper.ods", kind: "sheet", has: "Row 4" },
+  { file: "people.csv", kind: "sheet", dark: true, find: ["Zürich", 100] },
+  { file: "semicolon.csv", kind: "sheet", has: "12,90 €" },
+  { file: "slides.pptx", kind: "slides", outline: 5, find: ["octavo", 2] },
+  { file: "slides.pptx", kind: "slides", goTo: 3, dark: true },
+  { file: "history.odt", kind: "odt", outline: 6, find: ["paper", 5] },
+  { file: "show.odp", kind: "odp", outline: 4 },
+  { file: "letter.rtf", kind: "rtf", has: "Привет" },
+  { file: "notes.txt", kind: "text", has: "天地玄黃" },
+  { file: "latin1.txt", kind: "text", has: "garçon" },
+  { file: "utf16.txt", kind: "text", has: "Русский" },
+  { file: "empty.txt", kind: "text", fails: "empty" },
+  { file: "fold.py", kind: "text", dark: true, find: ["folds", 4] },
+  { file: "data.json", kind: "text", has: "quarto" },
+  { file: "config.xml", kind: "text", has: "one shelf" },
+  { file: "long.log", kind: "text", has: "worker 119999" },
+  { file: "readme.md", kind: "markdown", outline: 3, has: "tracker" },
+  { file: "readme.md", kind: "markdown", dark: true },
+  { file: "page.html", kind: "html", has: "Second part" },
+  { file: "book.epub", kind: "ebook", outline: 3 },
+  { file: "book.epub", kind: "ebook", dark: true, goTo: 1, find: ["lectern", 6] },
+  { file: "comic.cbz", kind: "comic" },
+  { file: "mail.eml", kind: "email", has: "The new octavo – proofs" },
+  { file: "fair.ics", kind: "calendar", has: "Hall 4, Frankfurt" },
+  { file: "people.vcf", kind: "contact", outline: 2, dark: true },
+  { file: "font.ttf", kind: "font" },
+  { file: "library.sqlite", kind: "database", outline: 2, has: "Book 7" },
+  { file: "photo.jxl", kind: "image" },
+  { file: "photo.psd", kind: "image" },
+  { file: "pages.tif", kind: "image" },
+  { file: "mystery.qqq", kind: "bytes", has: "@ABCDEFG" },
+  { file: "history.docx", kind: "word", width: 1100 },
+];
+
+const types: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css", wasm: "application/wasm", woff2: "font/woff2" };
+
+async function run(browser: Browser, test: Case, index: number): Promise<string[]> {
+  const problems: string[] = [];
+  const context = await browser.newContext({ viewport: { width: test.width ?? 412, height: test.width ? 800 : 892 }, deviceScaleFactor: 1.5, hasTouch: true, isMobile: !test.width });
+  const page = await context.newPage();
+  const messages: ToHost[] = [];
+  await page.exposeFunction("fromPage", (json: string) => void messages.push(JSON.parse(json) as ToHost));
+  await page.addInitScript(() => {
+    window.OctavoHost = { postMessage: (json) => (window as unknown as { fromPage(json: string): void }).fromPage(json) };
+  });
+  page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "blob:" || url.protocol === "data:") return route.continue();
+    if (url.host !== "app.octavo") {
+      problems.push(`tried to reach ${url.host}`);
+      return route.abort();
+    }
+    const path = url.pathname === "/document" ? `${fixtures}/${test.file}` : dist + url.pathname;
+    return route.fulfill({ path, contentType: url.pathname === "/document" ? "application/octet-stream" : types[path.split(".").pop()!] });
+  });
+  const until = async <T extends ToHost["type"]>(...wanted: T[]) => {
+    const end = Date.now() + 20_000;
+    for (;;) {
+      const found = messages.find((m) => (wanted as string[]).includes(m.type));
+      if (found) return found as Extract<ToHost, { type: T }>;
+      if (Date.now() > end) throw new Error(`no ${wanted.join(" or ")} message`);
+      await Bun.sleep(30);
+    }
+  };
+  const tell = (message: FromHost) => page.evaluate((m) => window.octavo.receive(m), message);
+  const started = performance.now();
+  try {
+    await page.goto("https://app.octavo/index.html");
+    await until("ready");
+    await tell({ type: "open", url: "document", name: test.file, kind: test.kind, theme: theme(test.dark ?? false), options: test.options });
+    const result = await until("opened", "failed");
+    const time = Math.round(performance.now() - started);
+    if (result.type === "failed") {
+      if (result.reason !== test.fails) problems.push(`failed: ${result.reason}: ${result.detail}`);
+    } else {
+      if (test.fails) problems.push(`should fail with "${test.fails}"`);
+      if (test.outline !== undefined && result.outline.length !== test.outline) problems.push(`outline has ${result.outline.length} entries, not ${test.outline}`);
+      if (test.goTo !== undefined) await tell({ type: "goTo", id: result.outline[test.goTo]!.id });
+      await page.waitForTimeout(500);
+      const text = await page.evaluate(() => document.body.textContent ?? "");
+      if (test.has && !text.includes(test.has)) problems.push(`"${test.has}" is not on the page`);
+      if (text.includes("scripts ran")) problems.push("a script from the document ran");
+      if (test.find) {
+        messages.length = 0;
+        await tell({ type: "find", query: test.find[0] });
+        await page.waitForTimeout(700);
+        const found = messages.findLast((m) => m.type === "found");
+        if (!found || found.count < test.find[1]) problems.push(`found "${test.find[0]}" ${found?.count ?? "never"} times, expected at least ${test.find[1]}`);
+      }
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (wide > 1) problems.push(`the page is ${wide}px too wide`);
+    }
+    await page.screenshot({ path: `${shots}/${String(index).padStart(2, "0")}-${test.file}${test.dark ? "-dark" : ""}.png` });
+    console.log(`${problems.length ? "FAIL" : "ok  "} ${test.file} ${test.dark ? "dark " : ""}${time} ms${problems.map((p) => `\n       ${p}`).join("")}`);
+  } catch (error) {
+    problems.push(String(error));
+    console.log(`FAIL ${test.file}\n       ${problems.join("\n       ")}`);
+  }
+  await context.close();
+  return problems;
+}
+
+const filter = process.argv[2];
+const browser = await chromium.launch();
+const queue = cases.map((test, i) => [test, i] as const).filter(([test]) => !filter || test.file.includes(filter));
+let failed = 0;
+await Promise.all(
+  Array.from({ length: 3 }, async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) if ((await run(browser, ...next)).length) failed++;
+  }),
+);
+await browser.close();
+console.log(failed ? `${failed} failed` : "All good");
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,77 @@
+import { PptxViewer, RECOMMENDED_ZIP_LIMITS } from "@aiden0z/pptx-renderer";
+import { send } from "../host";
+import { Zip, attr, children, descendants, isLockedOffice, relations } from "../lib/zip";
+import { OpenError, type Opener, el, setPinchZoom } from "../view";
+
+export const open: Opener = async ({ bytes }, root) => {
+  if (isLockedOffice(bytes)) throw new OpenError("password", "This presentation is locked with a password.");
+  const zip = new Zip(bytes);
+  if (!zip.has("ppt/presentation.xml")) throw new OpenError("damaged", "This doesn't contain a presentation.");
+  const notes: string[] = [];
+  if (zip.has("ppt/vbaProject.bin")) notes.push("This presentation contains macros. Octavo never runs them.");
+  const titles = slideTitles(zip);
+  if (titles.some((slide) => slide.animated)) notes.push("Animations are not played. Each slide shows its final state.");
+
+  const box = el("div");
+  root.append(el("div", { className: "slides" }, box));
+  setPinchZoom(true);
+  const viewer = await PptxViewer.open(bytes.slice().buffer, box, {
+    zipLimits: RECOMMENDED_ZIP_LIMITS,
+    externalMedia: "block",
+    fitMode: "contain",
+    pdfjs: false,
+    lazySlides: true,
+    lazyMedia: true,
+    listOptions: { windowed: true, initialSlides: 3, batchSize: 3 },
+  });
+  if (!viewer.slideCount) throw new OpenError("empty", "This presentation has no slides.");
+
+  const place = () => {
+    const index = Math.max(0, viewer.currentSlideIndex);
+    const count = viewer.slideCount;
+    const range = document.documentElement.scrollHeight - innerHeight;
+    send({ type: "place", index, count, label: `${index + 1} of ${count}`, fraction: range > 0 ? scrollY / range : 0 });
+  };
+  viewer.on("slidechange", place);
+  addEventListener("scrollend", place);
+  place();
+
+  let results: ReturnType<typeof viewer.searchText> = [];
+  let current = -1;
+  const show = async () => {
+    send({ type: "found", current: current + 1, count: results.length });
+    viewer.clearSearchHighlights();
+    const result = results[current];
+    if (result) await viewer.highlightSearchResult(result, { borderColor: "#ff9f0a", backgroundColor: "rgb(255 159 10 / 0.2)", borderWidth: 2, borderRadius: 4, boxShadow: "none" });
+  };
+
+  return {
+    title: titles[0]?.title,
+    outline: titles.map((slide, i) => ({ id: String(i), title: slide.title || `Slide ${i + 1}`, level: 0 })),
+    notes,
+    ownPlace: true,
+    goTo: (id) => void viewer.goToSlide(Number(id), { block: "start" }).then(place),
+    goToIndex: (index) => void viewer.goToSlide(index, { block: "start" }).then(place),
+    find: (query) => {
+      results = query ? viewer.searchText(query) : [];
+      current = results.length ? 0 : -1;
+      void show();
+    },
+    findStep: (by) => {
+      if (!results.length) return;
+      current = (current + by + results.length) % results.length;
+      void show();
+    },
+  };
+};
+
+function slideTitles(zip: Zip) {
+  const rels = relations(zip, "ppt/presentation.xml");
+  return children(descendants(zip.xml("ppt/presentation.xml"), "sldIdLst")[0], "sldId").map((node) => {
+    const target = rels.get(node.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? "")?.target ?? "";
+    const xml = zip.xml(target);
+    const shape = descendants(xml, "sp").find((sp) => ["title", "ctrTitle"].includes(attr(descendants(sp, "ph")[0], "type") ?? ""));
+    const title = descendants(shape, "p").map((p) => descendants(p, "t").map((t) => t.textContent).join("")).join(" ").trim();
+    return { title, animated: descendants(xml, "timing").length > 0 };
+  });
+}

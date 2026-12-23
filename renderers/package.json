@@ -13,7 +13,32 @@
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "@types/bun": "^1.5.0",
+    "@types/markdown-it": "^14.2.0",
+    "@types/sql.js": "^1.16.1",
     "playwright": "^1.66.1",
     "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@aiden0z/pptx-renderer": "^1.4.0",
+    "@fontsource/arimo": "^5.3.1",
+    "@fontsource/caladea": "^5.3.1",
+    "@fontsource/carlito": "^5.3.1",
+    "@fontsource/cousine": "^5.3.1",
+    "@fontsource/tinos": "^5.3.1",
+    "ag-psd": "^34.2.8",
+    "chardet": "^2.2.1",
+    "docx-preview": "^0.4.1",
+    "dompurify": "^3.5.2",
+    "fflate": "^0.8.4",
+    "foliate-js": "github:johnfactotum/foliate-js#78914aef4466eb960965702401634c2cb348e9b1",
+    "highlight.js": "^11.13.0",
+    "jszip": "^3.10.2",
+    "jxl-oxide-wasm": "^0.12.6",
+    "markdown-it": "^15.2.1",
+    "postal-mime": "^4.3.0",
+    "rtf.js": "^3.0.9",
+    "sql.js": "^1.17.0",
+    "utif2": "^4.1.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

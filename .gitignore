@@ -8,5 +8,6 @@ xcuserdata
 DerivedData
 .kotlin
 fixtures/out
+screens
 .DS_Store
 *.jks
