@@ -48,6 +48,9 @@ abstract class Reader(val doc: OpenDoc) {
     /** The entry of the contents being read, when that can be known. */
     open val currentHeading: OutlineItem? get() = place?.takeIf { it.count > 1 && it.count == outline.size }?.let { outline.getOrNull(it.index) }
 
+    /** Something short to tell the person, shown once. */
+    var message by mutableStateOf<String?>(null)
+
     open fun find(query: String) {}
     open fun findStep(by: Int) {}
     open fun goTo(item: OutlineItem) {}

@@ -101,6 +101,7 @@ class PdfEdit(private val reader: PdfReader) {
 
     /** Runs one undoable change on the engine's thread. */
     private suspend fun change(name: String, relayout: Boolean = false, edit: () -> Unit) {
+        var failed = false
         withContext(reader.engine) {
             val pdf = reader.pdf ?: return@withContext
             pdf.beginOperation(name)
@@ -108,10 +109,13 @@ class PdfEdit(private val reader: PdfReader) {
                 edit()
                 pdf.endOperation()
             } catch (error: Exception) {
+                android.util.Log.w("Octavo", "$name failed", error)
                 pdf.abandonOperation()
+                failed = true
             }
             reader.forget()
         }
+        if (failed) reader.message = "That change didn't work. Nothing was altered."
         reader.changed(relayout)
     }
 
@@ -136,7 +140,7 @@ class PdfEdit(private val reader: PdfReader) {
         }
     }
 
-    private fun addInk(page: Int, strokes: List<List<Point>>, color: Color, width: Float) = reader.scope.launch {
+    internal fun addInk(page: Int, strokes: List<List<Point>>, color: Color, width: Float) = reader.scope.launch {
         change("Drawing") {
             page(page).createAnnotation(PDFAnnotation.TYPE_INK).apply {
                 inkList = strokes.map { it.toTypedArray() }.toTypedArray()
@@ -145,6 +149,23 @@ class PdfEdit(private val reader: PdfReader) {
                 update()
             }
         }
+    }
+
+    internal fun keepNote(page: Int, at: Point, index: Int?, text: String) = reader.scope.launch {
+        change("Note") {
+            val owner = page(page)
+            val mark = index?.let { owner.annotations[it] } ?: owner.createAnnotation(PDFAnnotation.TYPE_TEXT).apply {
+                rect = Rect(at.x, at.y, at.x + 20, at.y + 20)
+                icon = "Note"
+                setColor(floatArrayOf(1f, 0.85f, 0.2f))
+            }
+            mark.contents = text
+            mark.update()
+        }
+    }
+
+    internal fun fill(page: Int, index: Int, value: String) = reader.scope.launch {
+        change("Fill in") { page(page).widgets[index].apply { if (isChoice) setChoiceValue(value) else setTextValue(value); update() } }
     }
 
     // Pages
@@ -162,9 +183,15 @@ class PdfEdit(private val reader: PdfReader) {
     /** Moves one page to a new spot. */
     fun move(from: Int, to: Int) = reader.scope.launch {
         change("Move page", relayout = true) {
-            val order = (0 until reader.boxes.size).toMutableList()
-            order.add(to, order.removeAt(from))
-            reader.pdf!!.rearrangePages(order.toIntArray())
+            val pdf = reader.pdf!!
+            val moved = pdf.findPage(from)
+            // Pages can take these from the branch of the page tree they sit on. In its new spot the page has to bring its own.
+            for (key in listOf("Resources", "MediaBox", "CropBox", "Rotate")) {
+                val value = moved.getInheritable(key)
+                if (moved.get(key).isNull && !value.isNull) moved.put(key, value)
+            }
+            pdf.deletePage(from)
+            pdf.insertPage(to, moved)
         }
     }
 
@@ -401,18 +428,7 @@ class PdfEdit(private val reader: PdfReader) {
             confirmButton = {
                 if (reader.can.edit) TextButton({
                     note = null
-                    if (text.isNotBlank() && text != open.text) reader.scope.launch {
-                        change("Note") {
-                            val page = page(open.page)
-                            val mark = open.index?.let { page.annotations[it] } ?: page.createAnnotation(PDFAnnotation.TYPE_TEXT).apply {
-                                rect = Rect(open.at.x, open.at.y, open.at.x + 20, open.at.y + 20)
-                                icon = "Note"
-                                setColor(floatArrayOf(1f, 0.85f, 0.2f))
-                            }
-                            mark.contents = text
-                            mark.update()
-                        }
-                    }
+                    if (text.isNotBlank() && text != open.text) keepNote(open.page, open.at, open.index, text)
                 }) { Text("Done") }
             },
             dismissButton = { TextButton({ note = null }) { Text(if (reader.can.edit) "Cancel" else "Close") } },
@@ -422,11 +438,9 @@ class PdfEdit(private val reader: PdfReader) {
     @Composable
     private fun FieldDialog(open: Field) {
         var text by remember(open) { mutableStateOf(open.value) }
-        fun fill(value: String) {
+        fun finish(value: String) {
             field = null
-            if (value != open.value) reader.scope.launch {
-                change("Fill in") { page(open.page).widgets[open.index].apply { if (isChoice) setChoiceValue(value) else setTextValue(value); update() } }
-            }
+            if (value != open.value) fill(open.page, open.index, value)
         }
         AlertDialog(
             { field = null },
@@ -436,13 +450,13 @@ class PdfEdit(private val reader: PdfReader) {
                 else Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     for (option in open.options) Text(
                         option,
-                        Modifier.fillMaxWidth().clickable { fill(option) }.padding(vertical = 14.dp),
+                        Modifier.fillMaxWidth().clickable { finish(option) }.padding(vertical = 14.dp),
                         color = if (option == open.value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 }
             },
-            confirmButton = { if (open.options.isEmpty()) TextButton({ fill(text) }) { Text("Done") } },
+            confirmButton = { if (open.options.isEmpty()) TextButton({ finish(text) }) { Text("Done") } },
             dismissButton = { TextButton({ field = null }) { Text("Cancel") } },
         )
     }

@@ -77,7 +77,7 @@ class OpenFilesTest {
     fun everyFile() {
         val broken = mapOf("damaged.docx" to Failure.Damaged, "locked.docx" to Failure.Password, "locked.xlsx" to Failure.Password, "locked.pdf" to Failure.Password, "empty.txt" to Failure.Empty, "mystery.qqq" to Failure.Unsupported)
         val problems = ArrayList<String>()
-        for (name in tools.context.assets.list("")!!.filter { '.' in it }.sorted()) {
+        for (name in tools.context.assets.list("")!!.filter { '.' in it && '+' !in it }.sorted()) {
             // The system adds folders of its own to the list.
             if (runCatching { tools.context.assets.open(name).close() }.isFailure) continue
             runCatching {

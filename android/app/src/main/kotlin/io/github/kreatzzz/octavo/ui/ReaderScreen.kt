@@ -1,5 +1,6 @@
 package io.github.kreatzzz.octavo.ui
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -61,6 +62,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -101,6 +103,12 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
         }
     }
     LaunchedEffect(reader.place) { reader.place?.let { app.library.setPlace(reader.doc.id, it.label, it.fraction) } }
+
+    val context = LocalContext.current
+    LaunchedEffect(reader.message) {
+        reader.message?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+        reader.message = null
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.surface)) {
         val wide = maxWidth >= 840.dp && reader.outline.isNotEmpty()
@@ -261,7 +269,7 @@ private fun CannotOpen(reader: Reader, failure: Pair<Failure, String>, app: Octa
         Arrangement.spacedBy(14.dp),
     ) {
         Text(failure.second, style = MaterialTheme.typography.headlineSmall)
-        val size = if (doc.size > 0) android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, doc.size) else null
+        val size = if (doc.size > 0) android.text.format.Formatter.formatShortFileSize(LocalContext.current, doc.size) else null
         Text(listOfNotNull(doc.name, app.library.formats.nameOf(doc.kind), size).joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         if (failure.first == Failure.Password && reader is PdfReader) {
             var password by remember { mutableStateOf("") }

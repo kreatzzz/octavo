@@ -81,6 +81,25 @@ class PdfEditTest {
     }
 
     @Test
+    fun marksNotesAndFormsAreSaved() {
+        val (_, file) = edited { reader ->
+            var version = reader.version
+            reader.edit.addInk(0, listOf(listOf(Point(50f, 50f), Point(90f, 80f), Point(120f, 60f))), androidx.compose.ui.graphics.Color.Red, 2f); reader.settled(version)
+            version = reader.version
+            reader.edit.keepNote(0, Point(100f, 200f), null, "Ask the printer"); reader.settled(version)
+            version = reader.version
+            val name = withContext(reader.engine) { (reader.page(0) as PDFPage).widgets.indexOfFirst { it.isText } }
+            reader.edit.fill(0, name, "Aldus"); reader.settled(version)
+        }
+        read(file) { doc ->
+            val page = doc.loadPage(0) as PDFPage
+            assertEquals(2, page.annotations.size)
+            assertTrue(page.annotations.any { it.contents == "Ask the printer" })
+            assertEquals("Aldus", page.widgets.first { it.isText }.value)
+        }
+    }
+
+    @Test
     fun undoTakesItAllBack() {
         val (before, file) = edited { reader ->
             val version = reader.version

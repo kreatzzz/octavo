@@ -16,6 +16,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,7 +87,8 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
             }.getOrElse { refuse() }
         }
 
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+        /** Nothing may navigate, except the frames the e-book reader fills with a chapter of its own making. */
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.isForMainFrame || request.url.scheme != "blob"
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             // A document that is too much for the web view takes down only itself.
@@ -207,7 +209,7 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
             }
         }
         LaunchedEffect(options.toString()) { if (opened) tell("options", "options" to options) }
-        web?.let { view -> AndroidView({ view.also { (it.parent as? ViewGroup)?.removeView(it) } }, Modifier.fillMaxSize()) }
+        web?.let { view -> AndroidView({ view.also { (it.parent as? ViewGroup)?.removeView(it) } }, Modifier.fillMaxSize().then(if (editing) Modifier.imePadding() else Modifier)) }
     }
 
     private fun Color.css() = "#%06X".format(toArgb() and 0xFFFFFF)

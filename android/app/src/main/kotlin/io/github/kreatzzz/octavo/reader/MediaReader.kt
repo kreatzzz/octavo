@@ -4,16 +4,39 @@ import android.content.Context
 import android.view.View
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -27,25 +50,36 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import io.github.kreatzzz.octavo.OpenDoc
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import io.github.kreatzzz.octavo.R
+import io.github.kreatzzz.octavo.ui.Tool
+import kotlinx.coroutines.delay
 
 @OptIn(UnstableApi::class)
 class MediaReader(context: Context, doc: OpenDoc) : Reader(doc) {
+    private val audio = doc.kind == "audio"
+    private var playing by mutableStateOf(false)
+    private var length by mutableLongStateOf(0)
+    private var artist by mutableStateOf<String?>(null)
     private val player = ExoPlayer.Builder(context)
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(if (doc.kind == "video") C.AUDIO_CONTENT_TYPE_MOVIE else C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(if (audio) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
+        .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
         .build()
 
     init {
-        ready = true
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY && title == null) title = player.mediaMetadata.title?.toString()
+                if (state != Player.STATE_READY) return
+                ready = true
+                length = player.duration.coerceAtLeast(0)
+                title = title ?: player.mediaMetadata.title?.toString()
+                artist = player.mediaMetadata.artist?.toString()
             }
 
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+
             override fun onPlayerError(error: PlaybackException) {
-                failure = Failure.Unsupported to "This phone can't play this file."
+                failure = Failure.Unsupported to if (error.errorCode in 2000..2999) "This file can't be reached any more." else "This phone can't play this file."
             }
         })
         player.setMediaItem(MediaItem.fromUri(doc.uri))
@@ -57,30 +91,73 @@ class MediaReader(context: Context, doc: OpenDoc) : Reader(doc) {
 
     @Composable
     override fun Content(padding: PaddingValues) {
-        LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (doc.kind == "video") player.pause() }
-        val audio = doc.kind == "audio"
-        val colors = MaterialTheme.colorScheme
-        Box(Modifier.fillMaxSize().background(if (audio) colors.surface else Color.Black), Alignment.Center) {
-            AndroidView(
-                { context ->
-                    PlayerView(context).apply {
-                        player = this@MediaReader.player
-                        setShowNextButton(false)
-                        setShowPreviousButton(false)
-                        setShowSubtitleButton(true)
-                        controllerAutoShow = true
-                        if (audio) {
-                            controllerShowTimeoutMs = 0
-                            controllerHideOnTouch = false
-                        }
-                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { controls = audio || it == View.VISIBLE })
-                    }
-                },
-                Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()),
-            )
-            if (audio) Text(title ?: doc.name, Modifier.align(Alignment.TopCenter).padding(padding).padding(32.dp), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-        }
-        DisposableEffect(Unit) { onDispose { player.pause() } }
+        LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (!audio) player.pause() }
+        if (audio) Sound(padding) else Film(padding)
+        DisposableEffect(Unit) { onDispose { player.playWhenReady = false } }
     }
+
+    @Composable
+    private fun Film(padding: PaddingValues) = Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(
+            { context ->
+                PlayerView(context).apply {
+                    player = this@MediaReader.player
+                    setShowNextButton(false)
+                    setShowPreviousButton(false)
+                    setShowSubtitleButton(true)
+                    keepScreenOn = true
+                    setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { controls = it == View.VISIBLE })
+                }
+            },
+            Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()),
+        )
+    }
+
+    /** Sound has nothing to look at, so the name and the time are the page. */
+    @kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun Sound(padding: PaddingValues) {
+        val colors = MaterialTheme.colorScheme
+        var now by remember { mutableLongStateOf(player.currentPosition) }
+        var held by remember { mutableFloatStateOf(-1f) }
+        LaunchedEffect(playing) {
+            while (true) {
+                now = player.currentPosition
+                place = Place(clock(now), if (length > 0) now.toFloat() / length else 0f)
+                if (!playing) break
+                delay(250)
+            }
+        }
+        Box(Modifier.fillMaxSize().background(colors.surface).padding(padding).padding(horizontal = 24.dp), Alignment.Center) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), Arrangement.spacedBy(28.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(title ?: doc.name, style = MaterialTheme.typography.displaySmall)
+                    artist?.let { Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleLarge) }
+                }
+                Column {
+                    val fraction = if (held >= 0) held else if (length > 0) (now.toFloat() / length).coerceIn(0f, 1f) else 0f
+                    Slider(
+                        fraction, { held = it }, Modifier.semantics { contentDescription = "Position"; stateDescription = "${clock((fraction * length).toLong())} of ${clock(length)}" },
+                        onValueChangeFinished = { player.seekTo((held * length).toLong()); now = (held * length).toLong(); held = -1f },
+                    )
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                        val time = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                        Text(clock((fraction * length).toLong()), color = colors.onSurfaceVariant, style = time)
+                        Text(clock(length), color = colors.onSurfaceVariant, style = time)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    Tool(R.drawable.replay_10, "Back 10 seconds") { player.seekBack(); now = player.currentPosition }
+                    FilledIconToggleButton(
+                        playing, { if (playing) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() } },
+                        shapes = IconButtonDefaults.toggleableShapes(), modifier = Modifier.size(IconButtonDefaults.largeContainerSize()),
+                    ) { Icon(painterResource(if (playing) R.drawable.pause else R.drawable.play_arrow), if (playing) "Pause" else "Play", Modifier.size(IconButtonDefaults.largeIconSize)) }
+                    Tool(R.drawable.forward_10, "Forward 10 seconds") { player.seekForward(); now = player.currentPosition }
+                }
+            }
+        }
+    }
+
+    private fun clock(ms: Long): String = android.text.format.DateUtils.formatElapsedTime(ms / 1000)
 }
