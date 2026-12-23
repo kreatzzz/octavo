@@ -4,7 +4,7 @@ One quiet app that opens almost any file on your phone: PDF, Word, Excel, PowerP
 
 It works offline. There are no accounts, no ads, no tracking and nothing to buy. The Android app doesn't even ask for internet access.
 
-**This is an early version.** It has been tested on an Android emulator and an iPhone simulator, not yet on real phones. Keep your originals.
+**This is an early version.** It has been tested on an Android emulator and on iPhone and iPad simulators, not yet on real phones. Keep your originals.
 
 ## Android, in Material 3 Expressive
 
@@ -21,7 +21,7 @@ It works offline. There are no accounts, no ads, no tracking and nothing to buy.
 <img src="docs/images/ios-home.png" width="24%" alt="The list of recent files">
 <img src="docs/images/ios-word.png" width="24%" alt="A Word document">
 <img src="docs/images/ios-sheet.png" width="24%" alt="A spreadsheet in dark mode">
-<img src="docs/images/ios-pdf.png" width="24%" alt="Searching in a PDF">
+<img src="docs/images/ios-pdf.png" width="24%" alt="Drawing on a PDF">
 </p>
 
 ## Get it
