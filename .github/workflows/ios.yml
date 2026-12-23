@@ -1,0 +1,50 @@
+name: iOS
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", "renderers/**", "fixtures/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVICE: platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/cache@v6
+        with:
+          path: ios/build/SourcePackages
+          key: spm-${{ hashFiles('ios/Octavo.xcodeproj/project.pbxproj') }}
+      - run: bun install --frozen-lockfile && bun run build
+        working-directory: renderers
+      - name: Build
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Octavo.xcodeproj -scheme Octavo -destination "$DEVICE" \
+            -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD|TEST" || { tail -50 build.log; exit 1; }
+      - name: Test and take screenshots
+        working-directory: ios
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/screens"
+          set -o pipefail
+          TEST_RUNNER_OCTAVO_SCREENS="$GITHUB_WORKSPACE/screens" TEST_RUNNER_OCTAVO_FIXTURES="$GITHUB_WORKSPACE/fixtures/out" \
+          xcodebuild test-without-building -project Octavo.xcodeproj -scheme Octavo -destination "$DEVICE" \
+            -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
+            2>&1 | tee test.log | grep -E "error:|Test Case|failed|TEST"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-screens
+          path: |
+            screens
+            ios/*.log
+          retention-days: 14

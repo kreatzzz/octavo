@@ -1,0 +1,166 @@
+---
+version: alpha
+name: Octavo
+description: One quiet app that opens any file. The document fills the screen; the home screen reads like a book's contents page. Material 3 Expressive on Android, Liquid Glass on iPhone and iPad.
+colors:
+  primary: "#007AFF"
+  light:
+    canvas: "#E8E8ED"
+    home: "#FFFFFF"
+    ink: "#1D1D1F"
+    ink-2: "#6E6E73"
+    ink-3: "#A1A1A6"
+    accent: "#007AFF"
+    warn-text: "#B45309"
+    bad: "#D70015"
+  dark:
+    canvas: "#161618"
+    home: "#000000"
+    ink: "#F5F5F7"
+    ink-2: "#A1A1A6"
+    ink-3: "#6E6E73"
+    accent: "#0A84FF"
+    warn-text: "#FFB340"
+    bad: "#FF453A"
+typography:
+  android:
+    display:
+      fontFamily: Google Sans Flex
+      fontSize: 45px
+      fontWeight: 400
+      lineHeight: 1.1
+      letterSpacing: -0.02em
+    title:
+      fontFamily: Google Sans Flex
+      fontSize: 22px
+      fontWeight: 400
+      lineHeight: 1.25
+    entry:
+      fontFamily: Google Sans Flex
+      fontSize: 18px
+      fontWeight: 400
+      lineHeight: 1.35
+    secondary:
+      fontFamily: Google Sans Flex
+      fontSize: 14px
+      fontWeight: 400
+      lineHeight: 1.4
+  ios:
+    display:
+      fontFamily: SF Pro
+      fontSize: 34px
+      fontWeight: 600
+      lineHeight: 1.15
+      letterSpacing: -0.02em
+    entry:
+      fontFamily: SF Pro
+      fontSize: 17px
+      fontWeight: 400
+      lineHeight: 1.3
+    secondary:
+      fontFamily: SF Pro
+      fontSize: 13px
+      fontWeight: 400
+      lineHeight: 1.35
+rounded:
+  control: 12px
+  sheet: 28px
+  full: 9999px
+spacing:
+  xs: 4px
+  sm: 8px
+  md: 16px
+  lg: 24px
+  xl: 40px
+motion:
+  enter:
+    duration: 220ms
+    timingFunction: cubic-bezier(0.32, 0.72, 0, 1)
+  exit:
+    duration: 150ms
+    timingFunction: cubic-bezier(0.32, 0.72, 0, 1)
+components:
+  open-button:
+    backgroundColor: "{colors.primary}"
+    textColor: "#FFFFFF"
+    rounded: "{rounded.full}"
+    height: 56px
+  dock:
+    rounded: "{rounded.full}"
+    height: 56px
+  sheet:
+    rounded: "{rounded.sheet}"
+    padding: "{spacing.lg}"
+---
+
+## Overview
+
+Octavo is the pocket relative of Quire. Quire is a PDF viewer; Octavo opens whatever you hand it. Both hold to the same idea: the document is the interface, and the app's own parts are few, floating and in plain words.
+
+There are two versions, and neither is a skin of the other. They share features, structure, words and the reading surface. They differ in everything a platform has an opinion about: material, motion, shape, type, menus and sheets.
+
+- **Android** is Material 3 Expressive: tonal colour from the wallpaper, springy shape changes, one large floating toolbar, generous type.
+- **iPhone and iPad** are Liquid Glass: clear controls that float over the document and merge when they meet, system type, system menus.
+
+## Colors
+
+- **Canvas** is the grey behind pages, so white paper reads clearly. Documents with no pages of their own (text, e-books, tables) fill the screen and use `home` instead.
+- **Ink** has three steps: content, secondary, tertiary. Hierarchy comes from these and from size, not from weight.
+- **Accent** is system blue. On Android 12 and later the wallpaper's colours replace it unless that is turned off.
+- **Warn** and **bad** colour only words that report a problem. There are no status dots.
+- Documents keep their own colours. Dark mode darkens text, code, e-books and the canvas; PDF, Word, slides and images stay as their author made them unless the reader turns on dark pages.
+
+## Typography
+
+Android uses Google Sans Flex and iOS uses SF Pro, both at regular weight for nearly everything. Medium is for the entry being read and for button labels. Nothing is heavier than semibold, and nothing is set in capitals. Page numbers, sizes and counts use tabular figures. All text follows the system's text size; layouts wrap instead of truncating where they can.
+
+## Layout
+
+**Home is a contents page.** The recents are set like the contents of a book: the name at the left, the place you stopped at the right, a row of leader dots between them. Under the name, one quiet line says what it is and where it came from. Favourites come first, under "Kept". There are no cards, thumbnails, tabs or file-type icons.
+
+**The reader is only the document.** Three things float over it:
+
+1. **Back and name**, top left. The name opens the file's details.
+2. **The dock**, bottom centre: contents, search, edit, share, more. It shows only what this file can do.
+3. **The place**, beside the dock: "12 of 40", "Sheet 2", "38%". Tapping it opens a way to jump.
+
+One tap on the document hides all three; another brings them back. They come back by themselves when you reach the end.
+
+On screens 840 wide or more, contents open as a side panel beside the document instead of a sheet over it, and home sets its entries in a column no wider than 720.
+
+## Elevation & Depth
+
+Android separates layers with tone: the toolbar uses the vibrant container colour, sheets the low surface container. Shadows are only under the floating toolbar. iOS uses real glass from the system (`glassEffect`, `GlassEffectContainer`, glass button styles) and never glass on glass. Pages carry one quiet shadow on both.
+
+## Shapes
+
+Floating controls are capsules. Pages have square corners because they are paper. On Android, pressed buttons tighten from a circle towards a rounded square, the Expressive way, and connected lists have large outer corners and small inner ones. On iOS shapes stay concentric with the screen.
+
+## Motion & Micro-interaction
+
+Android uses the Expressive motion scheme's springs. iOS uses the system's glass morphing and default springs. In the shared renderers one curve, `cubic-bezier(0.32, 0.72, 0, 1)`, covers the few transitions there are. Showing and hiding the controls is the only motion while reading. Reduced motion keeps fades and drops movement.
+
+## Voice & Content Strategy
+
+Plain verbs, short sentences, sentence case. Say what happened and what can be done about it: "This file is damaged. You can still look at its contents as text." Never "Error", never a code on its own. When a format opens imperfectly, say so once, quietly, in the details. Say "Save a copy", not "Export".
+
+## Components
+
+- **Contents entry (home).** Name, leader dots, place. The dots are drawn, light, and hidden from screen readers, which hear "Lease agreement, page 12 of 40, PDF". Touch and hold gives Keep, Share, Details, Remove from this list.
+- **Open button.** The one filled button on home: "Open a file". On Android it is an extended floating button; on iOS a prominent glass button.
+- **Dock.** `HorizontalFloatingToolbar` on Android, a glass capsule on iOS. Icons only here, each with a spoken label, because there is no room for words.
+- **Search.** Replaces the dock while it is open: a field, "3 of 18", previous, next, close.
+- **Contents sheet.** Headings, bookmarks, sheets, slides, chapters or files inside an archive, all in the same indented text list. The entry being read is in accent.
+- **Details.** Label and value rows, then what Octavo can and can't show for this format, then actions in accent text.
+- **Can't open.** Never a dead end: what the file seems to be, its size, then "View as text", "View bytes", "Share".
+- **Waiting.** Nothing for the first 300 ms, then the platform's own indicator (the shape-morphing loading indicator on Android) with no words unless it takes over five seconds.
+
+## Do's and Don'ts
+
+- Do let the document reach every edge of the screen.
+- Do hide what a file can't do instead of greying it out.
+- Do use the platform's own sheet, menu, share and print screens.
+- Don't add tiles, badges, avatars, status dots, hero circles, or icons beside text that already says it.
+- Don't make text bold to make it important. Make it larger, or make the rest quieter.
+- Don't put a banner, tip or question between someone and their file.
+- Don't change the original file. Edits save a copy unless the person chooses to replace it.

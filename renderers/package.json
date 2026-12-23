@@ -1,0 +1,19 @@
+{
+  "name": "octavo-renderers",
+  "private": true,
+  "version": "0.1.0",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src",
+    "check": "bun scripts/check.ts"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/bun": "^1.5.0",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2"
+  }
+}

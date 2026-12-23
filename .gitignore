@@ -1,0 +1,12 @@
+node_modules
+dist
+.gradle
+build
+local.properties
+*.xcuserstate
+xcuserdata
+DerivedData
+.kotlin
+fixtures/out
+.DS_Store
+*.jks
