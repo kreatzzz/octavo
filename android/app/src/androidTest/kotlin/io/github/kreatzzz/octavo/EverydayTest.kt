@@ -1,5 +1,9 @@
 package io.github.kreatzzz.octavo
 
+import android.graphics.Point
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
@@ -9,7 +13,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONArray
 import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 
 /** What people do with a file once it is open: change it, save it, share it, print it. All through the screen. */
@@ -22,19 +29,35 @@ class EverydayTest : OnDevice() {
         return found
     }
 
-    /** A cell in the web page. The system hands its label over as text or as a description. */
-    private fun cell(label: String): UiObject2 {
+    /**
+     * Waits for a cell or button with this label in the web page and gives its middle on the screen. It asks the page, because the web view
+     * only keeps its accessibility tree up to date while a screen reader is on.
+     */
+    private fun onPage(label: String): Point {
         val end = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < end) {
-            // Otherwise the test can keep seeing the page as it was before it had cells.
-            if (android.os.Build.VERSION.SDK_INT >= 34) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
-            (device.findObject(By.desc(label)) ?: device.findObject(By.text(label)))?.let { return it }
+            val answer = CompletableFuture<String>()
+            val origin = IntArray(2)
+            onMain {
+                val web = webIn(activity()!!.window.decorView)
+                if (web == null) answer.complete("null")
+                else {
+                    web.getLocationOnScreen(origin)
+                    web.evaluateJavascript("(() => { const box = [...document.querySelectorAll('[aria-label], button')].find(it => (it.getAttribute('aria-label') ?? it.textContent) === '$label')?.getBoundingClientRect(); return box ? [box.x + box.width / 2, box.y + box.height / 2] : null })()", answer::complete)
+                }
+            }
+            val at = answer.get(5, TimeUnit.SECONDS)
+            if (at != "null") {
+                val density = app.resources.displayMetrics.density
+                return JSONArray(at).let { Point(origin[0] + (it.getDouble(0) * density).toInt(), origin[1] + (it.getDouble(1) * density).toInt()) }
+            }
             Thread.sleep(200)
         }
-        device.dumpWindowHierarchy(File(app.cacheDir, "window.xml"))
-        device.executeShellCommand("run-as ${app.packageName} cat cache/window.xml").chunked(3000).forEach { android.util.Log.i("OctavoWindow", it) }
-        throw AssertionError("no cell \"$label\"")
+        throw AssertionError("not on the page: \"$label\"")
     }
+
+    private fun webIn(view: View): WebView? =
+        view as? WebView ?: (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { webIn(group.getChildAt(it)) } }
 
     private fun type(text: String) = device.executeShellCommand("input text $text")
 
@@ -84,16 +107,16 @@ class EverydayTest : OnDevice() {
         open("formulas.xlsx")
         tapTool("Edit")
         Thread.sleep(500)
-        cell("B1, 1200").click()
-        find("Change").click()
+        onPage("B1, 1200").let { device.click(it.x, it.y) }
+        onPage("Change").let { device.click(it.x, it.y) }
         Thread.sleep(1500)
         // The old value starts out selected.
         type("12")
         picture("edit-sheet", 500)
         device.executeShellCommand("input keyevent KEYCODE_ENTER")
-        cell("B3, 30")
+        onPage("B3, 30")
         replaceOriginal("formulas.xlsx")
-        cell("B1, 12")
+        onPage("B1, 12")
         back()
     }
 

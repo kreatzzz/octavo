@@ -299,10 +299,9 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
         hit = -1
         found = null
         if (query.isBlank()) return
+        val start = pageAt(zoom.y + zoom.view.height / 3)
         searching = scope.launch {
-            // Also gives a file that has only just opened the time to lay out its pages.
-            do delay(150) while (boxes.isEmpty())
-            val start = pageAt(zoom.y + zoom.view.height / 3)
+            delay(150)
             val all = ArrayList<Hit>()
             for (index in sizes.indices) {
                 val here = withContext(engine) { runCatching { PdfSearch(text(index)).find(query).map { Hit(index, it) } }.getOrDefault(emptyList()) }
@@ -326,6 +325,7 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
     }
 
     private fun showHit() {
+        if (boxes.isEmpty()) return
         val quad = hits[hit].quads.first()
         val spot = onScreen(hits[hit].page, quad.ul_x, quad.ul_y)
         if (spot.y < zoom.top || spot.y > zoom.view.height * 0.6f) {
