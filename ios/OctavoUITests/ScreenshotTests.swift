@@ -20,6 +20,13 @@ final class ScreenshotTests: XCTestCase {
         return app
     }
 
+    /// Letters typed before the keyboard is ready get lost.
+    private func type(_ text: String, in app: XCUIApplication) {
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 15)
+        Thread.sleep(forTimeInterval: 2)
+        app.typeText(text)
+    }
+
     /// Waits for the file to be open, or to have said why it can't be.
     private func outcome(_ app: XCUIApplication) -> String {
         // The first start on a fresh simulator is slow.
@@ -132,8 +139,7 @@ final class ScreenshotTests: XCTestCase {
     func testChangesText() throws {
         let (before, after) = try changed("notes.txt") { app in
             app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
-            Thread.sleep(forTimeInterval: 1)
-            app.typeText("Zebra")
+            type("Zebra", in: app)
         }
         let text = String(decoding: after, as: UTF8.self)
         XCTAssertTrue(text.contains("Zebra"))
@@ -143,8 +149,7 @@ final class ScreenshotTests: XCTestCase {
     func testChangesWordAndSheet() throws {
         let word = try changed("history.docx") { app in
             app.webViews.staticTexts["Chapter 1"].firstMatch.tap()
-            Thread.sleep(forTimeInterval: 1)
-            app.typeText("Zebra")
+            type("Zebra", in: app)
         }
         XCTAssertNotEqual(word.before, word.after)
         // CI opens this one with other software.
@@ -153,9 +158,8 @@ final class ScreenshotTests: XCTestCase {
         let sheet = try changed("formulas.xlsx") { app in
             app.webViews.descendants(matching: .any)["B1, 1200"].firstMatch.tap()
             app.webViews.buttons["Change"].firstMatch.tap()
-            Thread.sleep(forTimeInterval: 1)
             // The old value starts out selected.
-            app.typeText("12\n")
+            type("12\n", in: app)
             XCTAssertTrue(app.webViews.descendants(matching: .any)["B3, 30"].firstMatch.waitForExistence(timeout: 10), "the sum follows")
         }
         XCTAssertNotEqual(sheet.before, sheet.after)
