@@ -134,7 +134,9 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
         try {
             withContext(engine) {
                 val opened = document ?: Document.openDocument(doc.file!!.path).also { document = it }
-                if (opened.needsPassword() && !opened.authenticatePassword(password)) throw Locked()
+                // Ask only once. MuPDF answers by trying an empty password, which would throw away the right key.
+                val locked = opened.needsPassword()
+                if (locked && !opened.authenticatePassword(password)) throw Locked()
                 val count = opened.countPages()
                 if (count == 0) throw IllegalStateException("no pages")
                 val first = page(0).bounds.let { Size(it.x1 - it.x0, it.y1 - it.y0) }
@@ -148,7 +150,7 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
                     if (pdf?.hasXFAForm() == true) add("This form was made for Adobe software only. Some of it may be missing here.")
                     if (pdf?.wasRepaired() == true) add("This file was damaged and has been repaired for reading. The original is unchanged.")
                     if ((pdf?.countSignatures() ?: 0) > 0) add("This file has a digital signature. Octavo doesn't check signatures. Changes are added after the signed part.")
-                    if (opened.needsPassword()) add("This file is locked with a password.")
+                    if (locked) add("This file is locked with a password.")
                 }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     sizes = List(count) { first }
