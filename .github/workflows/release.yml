@@ -80,15 +80,27 @@ jobs:
           zip -qry ../out/octavo-unsigned.ipa Payload
       - uses: actions/upload-artifact@v7
         with: { name: ipa, path: out, retention-days: 14 }
+  # Macs can be hard to get, so the Android release doesn't wait for the iPhone file.
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [android, ios]
+    needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
-        with: { path: out, pattern: "{apk,ipa}", merge-multiple: true }
+        with: { path: out, name: apk }
       - run: gh release create "$GITHUB_REF_NAME" out/* --prerelease --title "Octavo ${GITHUB_REF_NAME#v}" --notes-file docs/release.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+  attach:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [publish, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { path: out, name: ipa }
+      - run: gh release upload "$GITHUB_REF_NAME" out/* --clobber --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
