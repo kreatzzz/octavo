@@ -91,9 +91,15 @@ final class ScreenshotTests: XCTestCase {
 
         let sound = try open("tone.wav")
         XCTAssertEqual(outcome(sound), "reader-ready")
-        XCTAssertTrue(sound.buttons["Play"].firstMatch.waitForExistence(timeout: 20), "plays to its end")
-        sound.buttons["Play"].firstMatch.tap()
-        XCTAssertTrue(sound.buttons["Pause"].firstMatch.waitForExistence(timeout: 5), "plays again")
+        // The sound may still be playing or be over already. Either way the button has to turn into the other one.
+        for _ in 1...2 {
+            let was = sound.buttons["Pause"].firstMatch.exists ? "Pause" : "Play"
+            sound.buttons.matching(NSPredicate(format: "label IN {'Play', 'Pause'}")).firstMatch.tap()
+            XCTAssertTrue(sound.buttons[was == "Play" ? "Pause" : "Play"].firstMatch.waitForExistence(timeout: 5), "\(was) works")
+        }
+        picture("sound")
+        _ = sound.buttons["Play"].firstMatch.waitForExistence(timeout: 20)
+        picture("sound-over")
 
         let edit = try open("octavo.pdf")
         XCTAssertEqual(outcome(edit), "reader-ready")

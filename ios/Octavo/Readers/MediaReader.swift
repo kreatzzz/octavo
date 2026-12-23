@@ -8,6 +8,7 @@ final class MediaReader: Reader {
     fileprivate var playing = false
     fileprivate var artist: String?
     @ObservationIgnored private var clock: Any?
+    @ObservationIgnored private var state: NSKeyValueObservation?
 
     override init(_ doc: OpenDoc) {
         player = AVPlayer(url: doc.file)
@@ -26,8 +27,13 @@ final class MediaReader: Reader {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: doc.kind == "video" ? .moviePlayback : .default)
             clock = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in
                 MainActor.assumeIsolated {
+                    self?.now = time.seconds
+                }
+            }
+            // The clock's last tick can come before the player has stopped.
+            state = player.observe(\.timeControlStatus) { [weak self] _, _ in
+                Task { @MainActor in
                     guard let self else { return }
-                    self.now = time.seconds
                     self.playing = self.player.timeControlStatus != .paused
                 }
             }
@@ -53,6 +59,7 @@ final class MediaReader: Reader {
     override func close() {
         if let clock { player.removeTimeObserver(clock) }
         clock = nil
+        state = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
