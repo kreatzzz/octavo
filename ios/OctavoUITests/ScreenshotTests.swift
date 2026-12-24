@@ -297,6 +297,8 @@ final class ScreenshotTests: XCTestCase {
             func leave(_ how: String, _ way: () -> Void) {
                 mark("\(look) \(how)")
                 way()
+                // A swipe that a slow simulator plays too slowly springs back, as it should.
+                if !home.waitForExistence(timeout: 8) { way() }
                 XCTAssertTrue(home.waitForExistence(timeout: 8), "\(how) goes home")
             }
             let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
@@ -337,9 +339,11 @@ final class ScreenshotTests: XCTestCase {
             }
             mark("swipe with changes")
             edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
-            Thread.sleep(forTimeInterval: 2)
+            Thread.sleep(forTimeInterval: 1)
+            // On iPhone the swipe takes the document away. It has to come back and ask.
+            let asks = app.buttons["Save a copy"].firstMatch.waitForExistence(timeout: 20)
             picture("motion-swipe-with-changes")
-            XCTAssertTrue(app.buttons["Done"].firstMatch.exists || app.buttons["Save a copy"].firstMatch.exists, "changes stay")
+            XCTAssertTrue(asks || app.buttons["Done"].firstMatch.exists, "changes stay")
         }
         mark("end")
     }

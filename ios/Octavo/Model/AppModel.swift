@@ -70,8 +70,10 @@ final class AppModel {
         let gone = old.filter { !new.contains($0) }
         // The back button is hidden while there are changes, but a swipe might still get here.
         if let reader = gone.last, reader.dirty {
-            unsaved = reader
-            path = old
+            if unsaved != reader {
+                unsaved = reader
+                bringBack(old, to: new)
+            }
             return
         }
         library.save()
@@ -80,6 +82,22 @@ final class AppModel {
             // It keeps its looks until it is off the screen.
             try? await Task.sleep(for: .seconds(1))
             gone.forEach { $0.close() }
+        }
+    }
+
+    /// The navigation ignores what it is told while a swipe is still settling, so this waits, and looks whether it worked.
+    /// The document clears `unsaved` once it is on screen again.
+    private func bringBack(_ old: [Reader], to new: [Reader]) {
+        let reader = unsaved
+        Task {
+            try? await Task.sleep(for: .milliseconds(800))
+            while unsaved == reader {
+                path = old
+                try? await Task.sleep(for: .seconds(4))
+                guard unsaved == reader else { return }
+                path = new
+                try? await Task.sleep(for: .milliseconds(300))
+            }
         }
     }
 

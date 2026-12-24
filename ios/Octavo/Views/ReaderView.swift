@@ -83,11 +83,12 @@ struct ReaderView: View {
             try? await Task.sleep(for: .milliseconds(900))
             if !Task.isCancelled, let picture = await reader.cover(480) { app.library.setCover(reader.doc.id, picture) }
         }
-        .onAppear {
-            if app.unsaved == reader {
-                app.unsaved = nil
-                saving = true
-            }
+        .task {
+            guard app.unsaved == reader else { return }
+            try? await Task.sleep(for: .milliseconds(700))
+            if Task.isCancelled { return }
+            app.unsaved = nil
+            saving = true
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(reader.failure != nil ? "reader-failed" : reader.ready ? "reader-ready" : "reader-opening")
@@ -187,15 +188,23 @@ private struct FirstPage: View {
 }
 
 /// Nothing at first, so quick files open without a flash. Then the system's indicator, which stays where it is.
+/// It sits on glass, because a page from last time may lie beneath it.
 struct Waiting: View {
     @State private var time = 0
     var body: some View {
-        ProgressView().controlSize(.large).accessibilityLabel("Opening").opacity(time > 0 ? 1 : 0)
-            .overlay(alignment: .top) {
-                if time > 1 { Text("Still opening. This is a big one.").font(.subheadline).foregroundStyle(.secondary).fixedSize().padding(.top, 52).transition(.opacity) }
+        ZStack {
+            if time > 0 {
+                VStack(spacing: 12) {
+                    ProgressView().controlSize(.large).accessibilityLabel("Opening")
+                    if time > 1 { Text("Still opening. This is a big one.").font(.subheadline).transition(.opacity) }
+                }
+                .padding(20)
+                .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                .transition(.opacity)
             }
-            .animation(.smooth, value: time)
-            .transition(.opacity)
+        }
+        .animation(.smooth, value: time)
+        .transition(.opacity)
         .task {
             try? await Task.sleep(for: .milliseconds(300))
             time = 1
