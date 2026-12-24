@@ -373,7 +373,13 @@ final class ScreenshotTests: XCTestCase {
         }
         look("place")
         XCTAssertTrue(file.waitForExistence(timeout: 10), "the file is in Files")
-        file.press(forDuration: 1.3)
+        // A slow simulator can take a long press for a tap, which opens the file in Preview.
+        for _ in 0..<3 where !files.buttons["Get Info"].firstMatch.exists {
+            files.activate()
+            Thread.sleep(forTimeInterval: 2)
+            file.press(forDuration: 2.5)
+            _ = files.buttons["Get Info"].firstMatch.waitForExistence(timeout: 5)
+        }
         look("menu")
         files.buttons["Get Info"].firstMatch.tap()
         look("info")

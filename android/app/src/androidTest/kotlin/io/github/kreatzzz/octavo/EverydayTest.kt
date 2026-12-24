@@ -38,7 +38,7 @@ class EverydayTest : OnDevice() {
     }
 
     /**
-     * Waits for a cell or button with this label in the web page and gives its middle on the screen. It asks the page, because the web view
+     * Waits for a cell, button or piece of text with this label in the web page and gives its middle on the screen. It asks the page, because the web view
      * only keeps its accessibility tree up to date while a screen reader is on.
      */
     private fun onPage(label: String): Point {
@@ -52,7 +52,7 @@ class EverydayTest : OnDevice() {
                 if (web == null) answer.complete("null")
                 else {
                     web.getLocationOnScreen(origin)
-                    web.evaluateJavascript("(() => { const box = [...document.querySelectorAll('[aria-label], button, a')].find(it => (it.getAttribute('aria-label') ?? it.textContent) === '$label')?.getBoundingClientRect(); return box ? [box.x + box.width / 2, box.y + box.height / 2] : null })()", answer::complete)
+                    web.evaluateJavascript("(() => { const box = [...document.querySelectorAll('[aria-label], button, a, span')].find(it => (it.getAttribute('aria-label') ?? it.textContent) === '$label')?.getBoundingClientRect(); return box ? [box.x + box.width / 2, box.y + box.height / 2] : null })()", answer::complete)
                 }
             }
             val at = answer.get(5, TimeUnit.SECONDS)
@@ -140,7 +140,7 @@ class EverydayTest : OnDevice() {
         open("slides.pptx")
         tapTool("Edit")
         Thread.sleep(500)
-        find("Eight leaves from one sheet").click()
+        onPage("Eight leaves from one sheet").let { device.click(it.x, it.y) }
         Thread.sleep(1500)
         type("Zebra")
         picture("edit-slides", 1000)
