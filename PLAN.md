@@ -11,15 +11,16 @@ This file is the working state. Read it first when picking the work up again.
 - [x] 3. PDF, images, text
 - [x] 4. Office through the shared renderers
 - [x] 5. Archives, e-books, media
-- [ ] 6. Search, contents, sharing, printing, polish from screenshots
-- [ ] 7. Light editing, tested on both
-- [ ] 8. README, formats list, pre-release with APK
+- [x] 6. Search, contents, sharing, printing, polish from screenshots
+- [x] 7. Light editing, tested on both
+- [x] 8. README, formats list, pre-release with APK
 
 ## Now
 
 - Android: all 15 device tests pass. The published APK was checked: signature, no internet permission, opens ten kinds of file on an emulator.
-- iPhone: every file opens, and editing, sharing, saving, printing, dark mode, large text and passwords pass. The unsigned app for real iPhones builds.
-- iPad: dark mode, search and drawing are checked. Every file and every edit runs on the iPhone simulator only.
+- iPhone: all 8 UI tests pass, in the simulator. They open every file, and edit, search, share, save, print, unlock, and look at dark mode and large text. The unsigned app for real iPhones builds.
+- iPad: home, search, sound, drawing and dark mode are checked. Opening every file and saving edits runs on the iPhone simulator only.
+- The first version is complete. What follows needs real phones or is extra.
 
 ## Next, in rough order
 

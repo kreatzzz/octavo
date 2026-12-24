@@ -2,6 +2,8 @@ A first test version. It opens most everyday files, but it is young: keep your o
 
 It has been tested on an Android emulator and iPhone and iPad simulators, not on real phones yet.
 
+New in 0.1.1: conditional colours, scales and bars in Excel files. On iPhone and iPad, search arrows and sound buttons respond to every tap, the current match stands out, the time moves while a sound plays, and the place you stopped is saved sooner.
+
 **Android 9 or later**
 
 - `octavo.apk` is the one for almost every phone and tablet.
