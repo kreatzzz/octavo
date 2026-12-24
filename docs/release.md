@@ -4,7 +4,7 @@ It has been tested on an Android emulator and iPhone and iPad simulators, not on
 
 **If you have 0.1.0 or 0.1.1 on Android:** install this version by hand once, over the old one. Don't uninstall the old one first, or your list of files is lost. After this, Octavo updates itself.
 
-**New in 0.2.0**
+**New in 0.1.2**
 
 - The Android app updates itself. It looks for a new version once a day, says so on the home page, and installs it when you tap Update. For this it now asks for internet access, and uses it for nothing else. Documents still can't go online. You can turn it off in Settings.
 

@@ -26,7 +26,7 @@ It works offline. There are no accounts, no ads, no tracking and nothing to buy.
 
 ## Get it
 
-- **Android 9 or later:** download `octavo.apk` from the newest [release](https://github.com/kreatzzz/octavo/releases) and open it on your phone. From 0.2.0 on, the app tells you about new versions and installs them when you say so.
+- **Android 9 or later:** download `octavo.apk` from the newest [release](https://github.com/kreatzzz/octavo/releases) and open it on your phone. From 0.1.2 on, the app tells you about new versions and installs them when you say so.
 - **iPhone and iPad, iOS 26 or later:** Apple requires you to sign the app with your own account first. [How to do that](docs/iphone.md).
 
 ## What it does
