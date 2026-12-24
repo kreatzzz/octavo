@@ -9,7 +9,6 @@ It has been tested on an Android emulator and iPhone and iPad simulators, not on
 - Octavo moves like the rest of your phone. A file grows out of its cover and shrinks back into it, and the back gesture pulls it along with your finger. Android and iPhone each keep their own style.
 - Waiting is calmer: nothing flashes when a file opens quickly, the first page from last time shows while a slow one loads, and the dark theme no longer flashes white.
 - Let your files open with Octavo. On Android, "Open files with Octavo" in Settings shows what opens each kind of file and has Android ask for the ones you choose. On iPhone and iPad, Settings has the steps for the Files app.
-- On iPhone, swiping away a document with unsaved changes no longer loses them. Octavo brings it back and asks.
 
 **Android 9 or later**
 
