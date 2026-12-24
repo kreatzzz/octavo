@@ -106,7 +106,10 @@ def file_link(name):
 
 
 def view(link):
-    shell(f"am start -W -a android.intent.action.VIEW -d {link} --grant-read-uri-permission -n {APP}/.MainActivity")
+    # Not as root, which Android doesn't let hand over files.
+    said = shell(f"su 2000 am start -W -a android.intent.action.VIEW -d {link} --grant-read-uri-permission -n {APP}/.MainActivity 2>&1")
+    if "Error" in said or "Exception" in said:
+        raise SystemExit(f"FAIL a file can't be opened: {said}")
     time.sleep(4)
 
 
@@ -123,6 +126,7 @@ def fill_library():
     shell(f"input swipe {x} {y} {x} {y} 1200")
     tap("^Keep$", inside=APP)
     before = library()
+    picture("library")
     expect(len(before) == 2 and any(entry["kept"] for entry in before), "two files are in the list, one of them kept")
     return before
 
