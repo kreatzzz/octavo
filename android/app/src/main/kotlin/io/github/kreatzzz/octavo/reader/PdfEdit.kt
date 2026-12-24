@@ -23,7 +23,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import io.github.kreatzzz.octavo.ui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -363,7 +363,7 @@ class PdfEdit(private val reader: PdfReader) {
 
     /** The colours or the hint for the tool in hand, in a small strip above the tools. */
     @Composable
-    fun ToolOptions() {
+    fun ToolOptions(tool: PdfTool) {
         when (tool) {
             PdfTool.Highlight -> Swatches(markers, marker) { marker = it }
             PdfTool.Draw -> Swatches(inks, ink) { ink = it }
@@ -372,7 +372,6 @@ class PdfEdit(private val reader: PdfReader) {
                 Hint("Tap where to sign")
                 TextButton({ signing = true }) { Text("Draw again") }
             }
-            null -> Unit
         }
     }
 

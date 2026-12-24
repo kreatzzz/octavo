@@ -19,8 +19,11 @@
 * {
   box-sizing: border-box;
 }
-html {
+/* Until a document is there, what the app shows behind the page shines through. White would flash in the dark. */
+:where(html[data-kind]) {
   background: var(--surface);
+}
+html {
   color: var(--ink);
   font-family: system-ui, -apple-system, Roboto, sans-serif;
   scroll-padding: calc(var(--top) + 12px) 0 calc(var(--bottom) + 12px);
@@ -404,7 +407,7 @@ a {
   position: fixed;
   inset: var(--top) 0 0;
   overflow: auto;
-  overscroll-behavior: none;
+  overscroll-behavior: contain;
   outline: none;
   font-family: Carlito, system-ui, sans-serif;
 }

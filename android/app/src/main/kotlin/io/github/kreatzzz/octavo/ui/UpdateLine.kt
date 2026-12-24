@@ -7,12 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +52,10 @@ fun UpdateLine(updater: Updater, modifier: Modifier = Modifier) {
 private fun Words(text: String, modifier: Modifier = Modifier, bad: Boolean = false) =
     Text(text, modifier, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WithButton(text: String, label: String, run: () -> Unit, quiet: Boolean = false, bad: Boolean = false) =
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Words(text, Modifier.weight(1f), bad)
-        if (quiet) TextButton(run) { Text(label) } else FilledTonalButton(run) { Text(label) }
+        if (quiet) TextButton(run) { Text(label) } else FilledTonalButton(run, ButtonDefaults.shapes()) { Text(label) }
     }

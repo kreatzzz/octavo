@@ -4,20 +4,22 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.SystemBarStyle
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
@@ -30,9 +32,15 @@ import io.github.kreatzzz.octavo.reader.PhotoReader
 import io.github.kreatzzz.octavo.reader.PlainReader
 import io.github.kreatzzz.octavo.reader.Reader
 import io.github.kreatzzz.octavo.reader.WebReader
+import io.github.kreatzzz.octavo.ui.Home
 import io.github.kreatzzz.octavo.ui.HomeScreen
 import io.github.kreatzzz.octavo.ui.ReaderScreen
+import io.github.kreatzzz.octavo.ui.Screen
+import io.github.kreatzzz.octavo.ui.Screens
+import io.github.kreatzzz.octavo.ui.Waiting
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -57,10 +65,17 @@ class MainActivity : ComponentActivity(), Octavo {
     private val updater by lazy { Updater.of(this) }
     /** Open documents, the front one last. Archives stay beneath the file opened from inside them. */
     private val readers = mutableStateListOf<Reader>()
-    internal val front get() = readers.lastOrNull()
+    internal val front get() = if (isFinishing) null else readers.lastOrNull()
+    /** Closed, but still on their way off the screen. */
+    private val leaving = mutableListOf<Reader>()
+    private val home = Home()
+    /** The list as it was when a file was picked from it. It stays like that until it is out of sight. */
+    private var held by mutableStateOf<List<Entry>?>(null)
+    /** The file being fetched. */
+    private var fetching by mutableStateOf<Fetching?>(null)
     private var message by mutableStateOf<String?>(null)
     /** Another app sent the file, so Back goes to that app and not to the list. */
-    private var visiting = false
+    private var visiting by mutableStateOf(false)
     private var saving: Reader? = null
 
     private val pick = registerForActivityResult(PickFile()) { uri -> uri?.let(::open) }
@@ -75,9 +90,17 @@ class MainActivity : ComponentActivity(), Octavo {
                 enableEdgeToEdge(style, style)
             }
             OctavoTheme(settings) {
-                AnimatedContent(readers.lastOrNull(), transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.97f)) togetherWith fadeOut() }, label = "screen") { reader ->
-                    if (reader == null) HomeScreen(library, settings, updater, message, { pick.launch(Unit) }, ::reopen, ::shareEntry)
-                    else ReaderScreen(reader, this@MainActivity)
+                fun screen(depth: Int) = Screen(readers.getOrNull(depth - 1), depth)
+                // A file from another app gives its place back to that app, which Android animates by itself.
+                Screens(screen(readers.size), screen((readers.size - 1).coerceAtLeast(0)), readers.size > if (visiting) 1 else 0, ::back, ::settled) { reader ->
+                    val wait = fetching
+                    if (reader != null) ReaderScreen(reader, this@MainActivity)
+                    else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                        // Coming from another app, the file is next. Home would only flash by.
+                        if (!visiting || wait == null && readers.isEmpty()) HomeScreen(library, held ?: library.entries, home, settings, updater, message, { pick.launch(Unit) }, ::reopen, ::shareEntry)
+                        BackHandler(wait != null) { wait?.job?.cancel() }
+                        Waiting(wait != null, Modifier.align(Alignment.Center), wait?.amount?.let { { it } })
+                    }
                 }
             }
         }
@@ -113,7 +136,7 @@ class MainActivity : ComponentActivity(), Octavo {
         message = null
         lifecycleScope.launch {
             val failed = uris.asReversed().count { uri -> runCatching { library.open(uri) }.isFailure }
-            while (readers.isNotEmpty() && !readers.last().dirty) readers.removeAt(readers.lastIndex).close()
+            while (readers.isNotEmpty() && !readers.last().dirty) leave(readers.removeAt(readers.lastIndex))
             if (failed > 0) message = if (failed == 1) "One of the files can't be reached." else "$failed of the files can't be reached."
             else if (readers.isNotEmpty()) toast("${uris.size} files added to the list")
         }
@@ -122,19 +145,36 @@ class MainActivity : ComponentActivity(), Octavo {
     /** Text shared on its own becomes a small file, so it can be read and kept like any other. */
     private fun noteFrom(text: String): Uri = Uri.fromFile(File(cacheDir, "Shared text.txt").apply { writeText(text) })
 
-    private fun open(uri: Uri) = opening { library.open(uri) }
+    private fun open(uri: Uri) = opening { library.open(uri, it) }
 
-    private fun reopen(entry: Entry) = opening { library.reopen(entry) }
+    private fun reopen(entry: Entry) = opening { library.reopen(entry, it) }
 
-    private fun opening(find: suspend () -> OpenDoc) {
+    /** Fetches a file and opens it. Another tap or Back drops the one before. */
+    private fun opening(find: suspend ((Float) -> Unit) -> OpenDoc) {
         message = null
-        lifecycleScope.launch {
+        fetching?.job?.cancel()
+        if (readers.isEmpty()) held = library.entries.toList()
+        val now = Fetching()
+        fetching = now
+        now.job = lifecycleScope.launch {
+            var opened = false
             try {
-                readers += withContext(Dispatchers.Main) { readerFor(find()) }
+                readers += withContext(Dispatchers.Main) { readerFor(find { now.amount = it }) }
+                opened = true
+            } catch (stopped: CancellationException) {
+                throw stopped
             } catch (error: SecurityException) {
                 message = "Android no longer lets Octavo read that file. Open it again from where it is."
             } catch (error: Exception) {
                 message = error.message ?: "That file can't be reached any more."
+            } finally {
+                if (fetching === now) {
+                    fetching = null
+                    if (!opened) {
+                        held = null
+                        if (readers.isEmpty()) visiting = false
+                    }
+                }
             }
         }
     }
@@ -158,12 +198,25 @@ class MainActivity : ComponentActivity(), Octavo {
     }
 
     override fun back() {
-        readers.removeLastOrNull()?.close()
         library.save()
-        if (readers.isEmpty() && visiting) {
-            visiting = false
-            finish()
-        }
+        if (visiting && readers.size == 1) return finish()
+        readers.removeLastOrNull()?.let(::leave)
+    }
+
+    /** A closed document keeps its looks until it is off the screen. */
+    private fun leave(reader: Reader) {
+        reader.rest()
+        leaving += reader
+    }
+
+    /** The screens have stopped moving. */
+    private fun settled() {
+        leaving.forEach { it.close() }
+        leaving.clear()
+        if (readers.isEmpty() || held == null) return
+        // Now that nobody sees it, the file just opened can move to the top of the list, where its cover waits for it.
+        held = null
+        home.showTop()
     }
 
     override fun onStop() {
@@ -172,7 +225,7 @@ class MainActivity : ComponentActivity(), Octavo {
     }
 
     override fun onDestroy() {
-        readers.forEach { it.close() }
+        (readers + leaving).forEach { it.close() }
         super.onDestroy()
     }
 
@@ -229,14 +282,16 @@ class MainActivity : ComponentActivity(), Octavo {
             finished.delete()
         }
         toast("Saved")
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
         if (changed) {
             // Carry on from the saved file, at the same place.
             val place = reader.place
             val next = library.open(target)
             place?.let { library.setPlace(next.id, it.label, it.fraction) }
             val at = readers.indexOf(reader)
-            if (at >= 0) readers[at] = readerFor(next.copy(fraction = place?.fraction ?: 0f))
-            reader.close()
+            val again = readerFor(next.copy(fraction = place?.fraction ?: 0f))
+            if (at >= 0) readers[at] = again
+            leave(reader)
         }
     }
 
@@ -258,6 +313,12 @@ class MainActivity : ComponentActivity(), Octavo {
             }
         }
     }
+}
+
+/** A file on its way in. `amount` is how much of it has arrived, when that can be known. */
+private class Fetching {
+    var job: Job? = null
+    var amount by mutableStateOf<Float?>(null)
 }
 
 private class PickFile : ActivityResultContract<Unit, Uri?>() {

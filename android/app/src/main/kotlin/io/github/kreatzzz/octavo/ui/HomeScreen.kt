@@ -1,9 +1,12 @@
 package io.github.kreatzzz.octavo.ui
 
-import android.graphics.BitmapFactory
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,7 +27,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -35,7 +40,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -48,9 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +62,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -77,25 +79,33 @@ import io.github.kreatzzz.octavo.Settings
 import io.github.kreatzzz.octavo.Step
 import io.github.kreatzzz.octavo.Updater
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
+/** What home remembers while a document lies over it. */
+class Home {
+    var query by mutableStateOf<String?>(null)
+    var group by mutableStateOf<String?>(null)
+    val grid = LazyGridState()
+
+    /** Back to the file read last, unless someone is looking through the list. */
+    fun showTop() { if (group == null && query == null) grid.requestScrollToItem(0) }
+}
+
 /** The contents page: what you were reading, then everything opened lately and where each was left. */
 @Composable
-fun HomeScreen(library: Library, settings: Settings, updater: Updater, message: String?, onPick: () -> Unit, onOpen: (Entry) -> Unit, onShare: (Entry) -> Unit) {
+fun HomeScreen(library: Library, all: List<Entry>, home: Home, settings: Settings, updater: Updater, message: String?, onPick: () -> Unit, onOpen: (Entry) -> Unit, onShare: (Entry) -> Unit) {
     var choosing by remember { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf<String?>(null) }
-    var group by rememberSaveable { mutableStateOf<String?>(null) }
-    val present = library.entries.mapTo(HashSet()) { library.formats.group(it.kind) }
+    val query = home.query
+    val group = home.group
+    val present = all.mapTo(HashSet()) { library.formats.group(it.kind) }
     // The last file of a group may have been removed while the group was chosen.
     val chosen = group?.takeIf { it in present }
     val narrowed = chosen != null || !query.isNullOrBlank()
-    val shown = library.entries.filter { (chosen == null || library.formats.group(it.kind) == chosen) && it.name.contains(query.orEmpty().trim(), ignoreCase = true) }
-    BackHandler(query != null || chosen != null) { if (query != null) query = null else group = null }
+    val shown = all.filter { (chosen == null || library.formats.group(it.kind) == chosen) && it.name.contains(query.orEmpty().trim(), ignoreCase = true) }
+    BackHandler(query != null || chosen != null) { if (query != null) home.query = null else home.group = null }
 
     LifecycleResumeEffect(updater) {
         updater.homeShown(settings.updates)
@@ -113,33 +123,35 @@ fun HomeScreen(library: Library, settings: Settings, updater: Updater, message: 
     ) { inner ->
         BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
             val wide = maxWidth >= 840.dp
-            val latest = if (narrowed) emptyList() else library.entries.take(if (wide) 2 else 1)
+            val latest = if (narrowed) emptyList() else all.take(if (wide) 2 else 1)
             LazyVerticalGrid(
                 GridCells.Fixed(if (wide) 2 else 1),
-                Modifier.widthIn(max = 1080.dp).fillMaxSize(),
+                Modifier.widthIn(max = 1080.dp).fillMaxSize(), home.grid,
                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = inner.calculateTopPadding() + 12.dp, bottom = inner.calculateBottomPadding() + 112.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 0.dp),
             ) {
                 across("title") {
-                    val now = query
-                    if (now != null) FindField(now, { query = it }) { query = null }
+                    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+                    AnimatedContent(query != null, transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) using null }, label = "find") { finding ->
+                    if (finding) FindField(query.orEmpty(), { home.query = it }) { home.query = null }
                     else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 28.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Octavo", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.displayMedium)
-                        if (library.entries.size > 1) Tool(R.drawable.search, "Find a file") { query = "" }
+                        if (all.size > 1) Tool(R.drawable.search, "Find a file") { home.query = "" }
                         Tool(R.drawable.settings, "Settings") { choosing = true }
+                    }
                     }
                 }
                 message?.let { across("message") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) } }
                 // What was asked for in the settings is answered there.
                 if (updater.step !in listOf(Step.Quiet, Step.Checking, Step.Newest)) across("update") { UpdateLine(updater, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-                if (library.entries.isEmpty()) across("welcome") { Welcome() }
-                if (present.size > 1) across("groups") { Groups(library.formats.groups.filter { it in present }, chosen) { group = it } }
-                items(latest, { it.id }) { Latest(it, library, onOpen, onShare, Modifier.animateItem()) }
+                if (all.isEmpty()) across("welcome") { Welcome() }
+                if (present.size > 1) across("groups") { Groups(library.formats.groups.filter { it in present }, chosen) { home.group = it } }
+                items(latest, { it.id }) { Latest(it, library, onOpen, onShare, moving()) }
                 val rest = shown - latest.toSet()
                 if (narrowed && rest.isEmpty()) across("none") { Text("Nothing by that name here.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 for ((name, entries) in sections(rest)) {
                     across(name) { Section(name) }
-                    items(entries, { it.id }) { Line(it, library, onOpen, onShare, Modifier.animateItem()) }
+                    items(entries, { it.id }) { Line(it, library, onOpen, onShare, moving()) }
                 }
             }
         }
@@ -147,7 +159,10 @@ fun HomeScreen(library: Library, settings: Settings, updater: Updater, message: 
     if (choosing) SettingsSheet(settings, updater) { choosing = false }
 }
 
-private fun LazyGridScope.across(key: String, content: @Composable () -> Unit) = item("across $key", { GridItemSpan(maxLineSpan) }) { content() }
+private fun LazyGridScope.across(key: String, content: @Composable () -> Unit) = item("across $key", { GridItemSpan(maxLineSpan) }) { Box(moving()) { content() } }
+
+@Composable
+private fun LazyGridItemScope.moving(): Modifier = with(MaterialTheme.motionScheme) { Modifier.animateItem(defaultEffectsSpec(), defaultSpatialSpec(), defaultEffectsSpec()) }
 
 /** Kept files first, the others by when they were last open. */
 private fun sections(entries: List<Entry>): Map<String, List<Entry>> {
@@ -217,7 +232,7 @@ private fun Latest(entry: Entry, library: Library, onOpen: (Entry) -> Unit, onSh
                 Text(entry.name, maxLines = 4, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
                 Text(about(entry, library), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 if (entry.place.isNotEmpty()) Text(entry.place, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"))
-                if (entry.fraction > 0.01f && entry.place.isNotEmpty()) LinearWavyProgressIndicator({ entry.fraction }, Modifier.fillMaxWidth().clearAndSetSemantics {})
+                if (entry.fraction > 0.01f && entry.place.isNotEmpty()) LinearProgressIndicator({ entry.fraction }, Modifier.fillMaxWidth().clearAndSetSemantics {})
             }
         }
     }
@@ -260,15 +275,20 @@ private fun about(entry: Entry, library: Library): String {
 private fun Cover(entry: Entry, library: Library, width: Dp) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(if (width > 60.dp) 8.dp else 4.dp)
-    val picture by produceState<ImageBitmap?>(null, entry.id, library.coverCount) {
-        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(library.coverOf(entry.id).path)?.asImageBitmap() }
-    }
-    Box(Modifier.size(width, width * 4 / 3).clip(shape).background(colors.secondaryContainer).border(1.dp, colors.outlineVariant.copy(alpha = 0.6f), shape)) {
-        val face = picture
-        if (face != null) Image(face, null, Modifier.fillMaxSize(), Alignment.TopCenter, ContentScale.Crop)
+    val picture = faceOf(entry.id, library)
+    Box(Modifier.coverOf(entry.id).size(width, width * 4 / 3).clip(shape).background(colors.secondaryContainer).border(1.dp, colors.outlineVariant.copy(alpha = 0.6f), shape)) {
+        if (picture != null) Image(picture, null, Modifier.fillMaxSize(), Alignment.TopCenter, ContentScale.Crop)
         else Text(
             Formats.extension(entry.name).take(4).ifEmpty { "file" }, Modifier.align(Alignment.BottomStart).padding(if (width > 60.dp) 10.dp else 4.dp).clearAndSetSemantics {},
             color = colors.onSecondaryContainer, maxLines = 1, style = if (width > 60.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.labelSmall,
         )
     }
+}
+
+/** The first page from last time: at once when it was seen lately, otherwise as soon as it is read. */
+@Composable
+fun faceOf(id: String, library: Library): ImageBitmap? {
+    var face by remember(id, library.coverCount) { mutableStateOf(library.faceOf(id)) }
+    LaunchedEffect(id, library.coverCount) { if (face == null) face = library.face(id) }
+    return face
 }

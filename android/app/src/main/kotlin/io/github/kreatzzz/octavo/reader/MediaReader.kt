@@ -56,6 +56,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import io.github.kreatzzz.octavo.OpenDoc
 import io.github.kreatzzz.octavo.R
+import io.github.kreatzzz.octavo.ui.LocalScene
 import io.github.kreatzzz.octavo.ui.Tool
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -108,6 +109,8 @@ class MediaReader(private val context: Context, doc: OpenDoc) : Reader(doc) {
         } catch (_: Exception) { null } finally { film.release() }
     }
 
+    override fun rest() = player.pause()
+
     override fun close() = player.release()
 
     @Composable
@@ -119,6 +122,7 @@ class MediaReader(private val context: Context, doc: OpenDoc) : Reader(doc) {
 
     @Composable
     private fun Film(padding: PaddingValues) = Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val moving = LocalScene.current?.moving == true
         AndroidView(
             { context ->
                 PlayerView(context).apply {
@@ -132,6 +136,8 @@ class MediaReader(private val context: Context, doc: OpenDoc) : Reader(doc) {
                 }
             },
             Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()),
+            // The film has a surface of its own that can't shrink or grow with the screen around it.
+            update = { it.visibility = if (moving) View.INVISIBLE else View.VISIBLE },
         )
     }
 

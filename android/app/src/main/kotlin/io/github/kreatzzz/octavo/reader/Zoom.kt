@@ -6,6 +6,7 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.splineBasedDecay
+import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -18,10 +19,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -94,8 +97,16 @@ class ZoomState(val maxScale: Float = 8f) {
     }
 
     /** One finger moves, two fingers move and zoom, letting go keeps the speed. */
-    suspend fun PointerInputScope.gestures(oneFinger: () -> Boolean = { true }) = coroutineScope {
+    suspend fun PointerInputScope.gestures(stretch: OverscrollEffect?, oneFinger: () -> Boolean = { true }) = coroutineScope {
         val decay = splineBasedDecay<Offset>(this@gestures)
+        /** Moves by what the finger or a fling asks for, and says how much of it there was room for. */
+        fun drag(by: Offset): Offset {
+            val before = Offset(x, y)
+            moveTo(x - by.x, y - by.y)
+            return before - Offset(x, y)
+        }
+        /** Only the ways the content can scroll have ends to stretch. */
+        fun along(way: Offset) = Offset(if (rangeX.run { endInclusive - start } > 1) way.x else 0f, if (rangeY.run { endInclusive - start } > 1) way.y else 0f)
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             stop()
@@ -125,7 +136,7 @@ class ZoomState(val maxScale: Float = 8f) {
                     pinched = true
                     zoomBy(zoom, event.calculateCentroid(useCurrent = false))
                 } else event.changes.first { it.pressed }.let(speed::addPointerInputChange)
-                moveTo(x - pan.x, y - pan.y)
+                if (stretch == null || fingers > 1) drag(pan) else stretch.applyToScroll(along(pan), NestedScrollSource.UserInput, ::drag)
                 event.changes.forEach { if (it.positionChanged()) it.consume() }
             }
             if (!past) {
@@ -134,13 +145,22 @@ class ZoomState(val maxScale: Float = 8f) {
             }
             val velocity = if (pinched) Offset.Zero else speed.calculateVelocity().let { Offset(it.x, it.y) }
             run(this@coroutineScope) {
-                var last = Offset.Zero
-                AnimationState(Offset.VectorConverter, Offset.Zero, -velocity).animateDecay(decay) {
-                    val before = Offset(x, y)
-                    moveTo(x + value.x - last.x, y + value.y - last.y)
-                    last = value
-                    if (before == Offset(x, y) && value != Offset.Zero) cancelAnimation()
+                suspend fun fling(from: Velocity): Velocity {
+                    var last = Offset.Zero
+                    var left = Offset.Zero
+                    AnimationState(Offset.VectorConverter, Offset.Zero, Offset(from.x, from.y)).animateDecay(decay) {
+                        val moved = drag(value - last)
+                        // What speed is left at the end goes into the stretch.
+                        if (moved == Offset.Zero && value != last) {
+                            left = this.velocity
+                            cancelAnimation()
+                        }
+                        last = value
+                    }
+                    return from - Velocity(left.x, left.y)
                 }
+                val from = along(velocity).let { Velocity(it.x, it.y) }
+                if (stretch == null) fling(from) else stretch.applyToFling(from, ::fling)
             }
         }
     }

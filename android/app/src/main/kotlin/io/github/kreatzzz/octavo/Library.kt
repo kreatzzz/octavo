@@ -7,12 +7,18 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -48,6 +54,8 @@ class Library(private val context: Context) {
     var coverCount by mutableIntStateOf(0)
         private set
     private val docs = File(context.filesDir, "docs")
+    /** Covers seen lately, so home and a document that is still loading can show them at once. */
+    private val faces = LruCache<String, ImageBitmap>(24)
 
     init {
         runCatching {
@@ -63,8 +71,8 @@ class Library(private val context: Context) {
         }
     }
 
-    /** Brings in a file from anywhere on the phone. */
-    suspend fun open(uri: Uri): OpenDoc = withContext(Dispatchers.IO) {
+    /** Brings in a file from anywhere on the phone. `progress` hears how much of it has arrived, when its size is known. */
+    suspend fun open(uri: Uri, progress: (Float) -> Unit = {}): OpenDoc = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val lasting = uri.scheme == ContentResolver.SCHEME_CONTENT && takePermission(resolver, uri)
         val (name, size) = describe(resolver, uri)
@@ -78,7 +86,20 @@ class Library(private val context: Context) {
         val temp = File.createTempFile("open", null, context.cacheDir)
         try {
             val stream = resolver.openInputStream(uri) ?: throw IOException("This file can't be reached any more.")
-            stream.use { from -> temp.outputStream().use { to -> from.copyTo(to) } }
+            stream.use { from ->
+                temp.outputStream().use { to ->
+                    val buffer = ByteArray(1 shl 16)
+                    var arrived = 0L
+                    while (true) {
+                        ensureActive()
+                        val count = from.read(buffer)
+                        if (count < 0) break
+                        to.write(buffer, 0, count)
+                        arrived += count
+                        if (size > 0) progress((arrived.toFloat() / size).coerceAtMost(1f))
+                    }
+                }
+            }
             // The same file opened from two places is one entry, so its place is remembered either way.
             val id = temp.inputStream().use { hash(it.readNBytesCompat(1 shl 20) + temp.length().toString().toByteArray()) }
             val file = File(docs, "$id/${safeName(name)}")
@@ -93,10 +114,10 @@ class Library(private val context: Context) {
         }
     }
 
-    suspend fun reopen(entry: Entry): OpenDoc {
+    suspend fun reopen(entry: Entry, progress: (Float) -> Unit = {}): OpenDoc {
         val copy = File(docs, entry.id).listFiles()?.firstOrNull()
         // The original first, in case it has changed since. The private copy is the fallback.
-        entry.uri?.let { uri -> runCatching { return open(Uri.parse(uri)).also { if (it.id != entry.id) replace(entry, it.id) } } }
+        entry.uri?.let { uri -> runCatching { return open(Uri.parse(uri), progress).also { if (it.id != entry.id) replace(entry, it.id) } }.onFailure { if (it is CancellationException) throw it } }
         copy ?: throw IOException("${entry.name} has been moved or deleted.")
         remember(entry)
         return OpenDoc(entry.id, entry.name, entry.kind, copy.length(), copy, Uri.fromFile(copy), entry.fraction)
@@ -129,6 +150,7 @@ class Library(private val context: Context) {
         entries.removeAll { it.id == entry.id }
         File(docs, entry.id).deleteRecursively()
         coverOf(entry.id).delete()
+        faces.remove(entry.id)
         save()
     }
 
@@ -145,6 +167,10 @@ class Library(private val context: Context) {
 
     fun coverOf(id: String) = File(covers, "$id.webp")
 
+    fun faceOf(id: String): ImageBitmap? = faces[id]
+
+    suspend fun face(id: String): ImageBitmap? = faces[id] ?: withContext(Dispatchers.IO) { BitmapFactory.decodeFile(coverOf(id).path)?.asImageBitmap() }?.also { faces.put(id, it) }
+
     /** A small picture of the first page for the home screen. Files opened from inside an archive have no entry and get none. */
     suspend fun setCover(id: String, picture: Bitmap) {
         if (entries.none { it.id == id }) return
@@ -152,6 +178,7 @@ class Library(private val context: Context) {
             @Suppress("DEPRECATION") val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
             coverOf(id).outputStream().use { picture.compress(format, 85, it) }
         }
+        faces.remove(id)
         coverCount++
     }
 

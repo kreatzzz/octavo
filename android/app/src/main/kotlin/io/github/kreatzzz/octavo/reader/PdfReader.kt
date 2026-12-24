@@ -11,6 +11,8 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.overscroll
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -124,6 +126,9 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
     internal val edit = PdfEdit(this)
     private var wanted: Int? = null
     var extraNote: String? = null
+    /** The first page has been drawn, or can't be. */
+    private var drawn by mutableStateOf(false)
+    override val shown get() = ready && drawn
 
     init {
         zoom.moveTo()
@@ -412,6 +417,7 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
         val density = LocalDensity.current
         val colors = MaterialTheme.colorScheme
         val paint = rememberCoroutineScope()
+        val stretch = rememberOverscrollEffect()
         val dark = isDark(settings) && settings.darkPages
         zoom.top = with(density) { padding.calculateTopPadding().toPx() }
         zoom.bottom = with(density) { padding.calculateBottomPadding().toPx() }
@@ -441,6 +447,7 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
                     withContext(engine) {
                         runCatching { picture(index, wide) }.getOrNull()?.let { pictures[index] = Picture(it.asImageBitmap(), now) }
                     }
+                    drawn = true
                 }
             }
         }
@@ -482,7 +489,8 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
                     verticalScrollAxisRange = ScrollAxisRange({ zoom.y + zoom.top }, { zoom.content.height * zoom.scale + zoom.top + zoom.bottom - zoom.view.height })
                     scrollBy { _, y -> zoom.animateScroll(paint, zoom.y + y); true }
                 }
-                .pointerInput(Unit) { with(zoom) { gestures { !edit.oneFingerDraws } } }
+                .overscroll(stretch)
+                .pointerInput(stretch) { with(zoom) { gestures(stretch) { !edit.oneFingerDraws } } }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = ::tap,

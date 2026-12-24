@@ -47,7 +47,7 @@ import java.io.File
 private const val HOST = "app.octavo"
 
 /** Formats drawn by the shared renderers, inside a web view that can reach nothing but this one document. */
-class WebReader(private val context: Context, doc: OpenDoc, private val settings: Settings, private val kind: String = doc.kind) : Reader(doc) {
+class WebReader(private val context: Context, doc: OpenDoc, private val settings: Settings, val kind: String = doc.kind) : Reader(doc) {
     private var pageReady by mutableStateOf(false)
     private var opened = false
     private var saving: CompletableDeferred<ByteArray>? = null
@@ -76,7 +76,7 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
             textZoom = 100
         }
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        overScrollMode = WebView.OVER_SCROLL_NEVER
+        overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
         isVerticalScrollBarEnabled = false
         webViewClient = Client()
         addJavascriptInterface(Bridge(), "OctavoHost")

@@ -11,6 +11,8 @@ import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.overscroll
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -100,6 +102,7 @@ class PhotoReader(doc: OpenDoc) : Reader(doc) {
     override fun Content(padding: PaddingValues) {
         LaunchedEffect(Unit) { if (!ready) load() }
         val scope = rememberCoroutineScope()
+        val stretch = rememberOverscrollEffect()
         val background = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.canvas)
         val taps = Modifier.pointerInput(Unit) {
             detectTapGestures(
@@ -139,7 +142,8 @@ class PhotoReader(doc: OpenDoc) : Reader(doc) {
         Canvas(
             background.semantics { contentDescription = doc.name }
                 .onSizeChanged { zoom.view = it.toSize() }
-                .pointerInput(Unit) { with(zoom) { gestures() } }
+                .overscroll(stretch)
+                .pointerInput(stretch) { with(zoom) { gestures(stretch) } }
                 .then(taps)
         ) {
             val unit = zoom.scale * fit

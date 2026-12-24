@@ -3,87 +3,13 @@
     python3 android/ci/update.py FOLDER       old.apk, new.apk, foreign.apk (another key), all built to look for updates at 127.0.0.1:8000
     python3 android/ci/update.py --live OLD.apk VERSION CODE       from an older build to the release that is online now
 """
-import json, re, shutil, subprocess, sys, threading, time
-import xml.etree.ElementTree as xml
+import json, re, shutil, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from manifest import manifest
-
-APP = "io.github.kreatzzz.octavo"
-DATA = f"/data/data/{APP}"
-SHOTS = Path("screens")
-SHOTS.mkdir(exist_ok=True)
-
-
-def adb(*words, check=False):
-    return subprocess.run(["adb", *words], capture_output=True, text=True, check=check, timeout=300).stdout
-
-
-def shell(command):
-    return adb("shell", command)
-
-
-def nodes():
-    shell("uiautomator dump /sdcard/screen.xml")
-    text = shell("cat /sdcard/screen.xml; rm -f /sdcard/screen.xml")
-    try:
-        return list(xml.fromstring(text[text.index("<?xml"):]).iter("node"))
-    except (ValueError, xml.ParseError):
-        # Nothing is written while something on the screen is moving.
-        return []
-
-
-def find(words, inside=None, wait=30.0):
-    """The first thing on screen that says or is called this, in our app or in the one named."""
-    end = time.time() + wait
-    while True:
-        for node in nodes():
-            if (inside is None or inside in node.get("package", "")) and any(re.search(words, node.get(key) or "") for key in ("text", "content-desc")):
-                return node
-        if time.time() > end:
-            return None
-
-
-def picture(name):
-    with open(SHOTS / f"update-{name}.png", "wb") as file:
-        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=file, timeout=60)
-
-
-def see(words, **how):
-    node = find(words, **how)
-    if node is None:
-        picture("failed")
-        raise SystemExit(f'FAIL "{words}" is not on screen: {[n.get("text") for n in nodes() if n.get("text")]}')
-    return node
-
-
-def middle(node):
-    left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-    return (left + right) // 2, (top + bottom) // 2
-
-
-def tap(words, **how):
-    x, y = middle(see(words, **how))
-    shell(f"input tap {x} {y}")
-    time.sleep(1)
-
-
-def expect(true, what):
-    if not true:
-        picture("failed")
-        raise SystemExit(f"FAIL {what}")
-    print(f"ok   {what}", flush=True)
-
-
-def start(fresh=False):
-    """Opens the home page. Fresh forgets the last look for updates, as if a day had gone by."""
-    shell(f"am force-stop {APP}")
-    if fresh:
-        shell(f"rm -f {DATA}/shared_prefs/update.xml")
-    shell(f"am start -W -n {APP}/.MainActivity")
-    time.sleep(2)
+from phone import APP, DATA, SHOTS, adb, expect, file_link, find, middle, picture, see, shell, start, tap, view
 
 
 def version():
@@ -92,25 +18,6 @@ def version():
 
 def library():
     return json.loads(shell(f"cat {DATA}/files/library.json"))
-
-
-def file_link(name):
-    adb("push", f"fixtures/out/{name}", "/sdcard/Download/", check=True)
-    shell(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{name}")
-    for _ in range(20):
-        time.sleep(1)
-        found = re.search(r"_id=(\d+)", shell(f"content query --uri content://media/external/file --projection _id --where \"_display_name='{name}'\""))
-        if found:
-            return f"content://media/external/file/{found.group(1)}"
-    raise SystemExit(f"FAIL {name} never arrived")
-
-
-def view(link):
-    # Not as root, which Android doesn't let hand over files.
-    said = shell(f"su 2000 am start -W -a android.intent.action.VIEW -d {link} --grant-read-uri-permission -n {APP}/.MainActivity 2>&1")
-    if "Error" in said or "Exception" in said:
-        raise SystemExit(f"FAIL a file can't be opened: {said}")
-    time.sleep(4)
 
 
 def fill_library():
@@ -126,14 +33,14 @@ def fill_library():
     shell(f"input swipe {x} {y} {x} {y} 1200")
     tap("^Keep$", inside=APP)
     before = library()
-    picture("library")
+    picture("update-library")
     expect(len(before) == 2 and any(entry["kept"] for entry in before), "two files are in the list, one of them kept")
     return before
 
 
 def allow_installs():
     see("Android asks once", inside=APP)
-    picture("asks-once")
+    picture("update-asks-once")
     tap("^Open settings$", inside=APP)
     tap("Allow from this source", inside="settings")
     time.sleep(1)
@@ -142,7 +49,7 @@ def allow_installs():
 
 def agree():
     see("(?i)^(update|install)$", inside="packageinstaller", wait=60)
-    picture("prompt")
+    picture("update-prompt")
     tap("(?i)^(update|install)$", inside="packageinstaller")
 
 
@@ -227,7 +134,7 @@ def try_everything(folder):
     tap("^Settings$", inside=APP)
     tap("^Check for updates$", inside=APP)
     see("GitHub didn't answer", inside=APP)
-    picture("no-network")
+    picture("update-no-network")
     print("ok   someone who asks is told", flush=True)
 
     server = ThreadingHTTPServer(("127.0.0.1", 8000), Shop)
@@ -235,7 +142,7 @@ def try_everything(folder):
     adb("reverse", "tcp:8000", "tcp:8000", check=True)
     start(fresh=True)
     see("Octavo 0.9.1 is out. What is new, in one line.", inside=APP)
-    picture("offered")
+    picture("update-offered")
     path, headers = Shop.calls[0]
     expect(path == "/android.json" and headers.get("User-Agent") == "Octavo" and set(headers) <= {"User-Agent", "Host", "Connection", "Accept-Encoding"}, f"the quiet check finds it and says nothing about the phone: {headers}")
     count = len(Shop.calls)
@@ -246,13 +153,13 @@ def try_everything(folder):
     Shop.mood = "spoiled"
     tap("^Update$", inside=APP)
     see("wasn't what it should be", inside=APP, wait=60)
-    picture("spoiled")
+    picture("update-spoiled")
     expect(version() == 900 and not shell(f"ls {DATA}/cache/update").strip(), "a changed download is thrown away")
 
     Shop.mood = "cut"
     tap("^Try again$", inside=APP)
     see("The download stopped", inside=APP, wait=60)
-    picture("cut-off")
+    picture("update-cut-off")
     Shop.mood = "good"
     Shop.calls.clear()
     start()
@@ -266,7 +173,7 @@ def try_everything(folder):
     see("(?i)^(update|install)$", inside="packageinstaller", wait=60)
     tap("(?i)^cancel$", inside="packageinstaller")
     see("Octavo 0.9.1 is ready", inside=APP)
-    picture("declined")
+    picture("update-declined")
     expect(version() == 900, "saying no changes nothing, and the offer stays")
 
     for apk, what in [("foreign.apk", "an app signed with another key"), ("old.apk", "an older app under a new number")]:
@@ -286,7 +193,7 @@ def try_everything(folder):
     view(link)
     time.sleep(25)
     expect(find("^Edit$", inside=APP) is not None and find(".", inside="packageinstaller", wait=1) is None, "no question comes up over an open document")
-    picture("over-document")
+    picture("update-over-document")
     before = library()
     start()
     before[0]["place"], before[0]["fraction"] = library()[0]["place"], library()[0]["fraction"]
@@ -296,12 +203,12 @@ def try_everything(folder):
 
     start()
     survived(before)
-    picture("updated")
+    picture("update-updated")
     expect(not shell(f"ls {DATA}/cache/update").strip(), "the download is cleared away")
     tap("^Settings$", inside=APP)
     tap("^Check for updates$", inside=APP)
     see("This is the newest version", inside=APP)
-    picture("newest")
+    picture("update-newest")
 
 
 def try_live(old, name, code):
@@ -314,7 +221,7 @@ def try_live(old, name, code):
         # GitHub can keep an older list for a few minutes.
         time.sleep(40)
     see(re.escape(f"Octavo {name} is out"), inside=APP)
-    picture("live-offered")
+    picture("update-live-offered")
     tap("^Update$", inside=APP)
     see("Android asks once", inside=APP, wait=180)
     allow_installs()
@@ -325,7 +232,7 @@ def try_live(old, name, code):
     tap("^Settings$", inside=APP)
     tap("^Check for updates$", inside=APP)
     see("This is the newest version", inside=APP)
-    picture("live-newest")
+    picture("update-live-newest")
 
 
 try:

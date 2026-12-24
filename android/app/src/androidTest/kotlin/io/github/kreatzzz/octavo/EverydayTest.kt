@@ -140,7 +140,7 @@ class EverydayTest : OnDevice() {
         open("slides.pptx")
         tapTool("Edit")
         Thread.sleep(500)
-        find("The octavo").click()
+        find("Eight leaves from one sheet").click()
         Thread.sleep(1500)
         type("Zebra")
         picture("edit-slides", 1000)

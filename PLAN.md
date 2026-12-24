@@ -23,6 +23,35 @@ This file is the working state. Read it first when picking the work up again.
 - 0.1.2 has the new home page, links that work in every format, and editing for Word, Excel, CSV and PowerPoint.
 - About 1,500 real files from the test sets of Apache POI, python-docx and docx4j were opened. Most that don't open are broken on purpose or locked. About 500 of them were also edited by script and compared with openpyxl, python-docx and python-pptx: only the edited parts differed. The files are not in this repo.
 
+## Motion and loading, for 0.1.3
+
+Every wait, transition, gesture and touch response was compared with Material 3 Expressive (developer.android.com, material-components-android) and Apple's HIG and SwiftUI documentation. What was wrong, and is to be fixed:
+
+Both
+- [ ] The web view is white until the page knows the theme, so Office files flash white in the dark.
+- [ ] Nothing shows while a file is being fetched after a tap at home, and a second tap opens a second file.
+- [ ] Opening a file reorders home while it is still on screen.
+- [ ] Covers are read from storage each time, so home flashes plain sheets on the way back.
+- [ ] A slow file is an empty screen with an indicator, although its first page is known from last time.
+
+Android
+- [ ] Home and document only fade. The cover should grow into the document, and predictive back should draw it back, following the finger.
+- [ ] A document is closed the moment Back is pressed, so it leaves blank.
+- [ ] When another app sends a file, home shows for a moment before it.
+- [ ] A PDF counts as open before its first page is drawn: white boxes.
+- [ ] Dock, search, editing tools and selected text replace each other without a transition. The side panel comes and goes with the controls and moves the page.
+- [ ] Reading progress on home is a wave that never stops moving.
+- [ ] No stretch at the ends of PDFs, photos and web pages.
+- [ ] Buttons don't change shape when pressed, switches and saving give no haptic.
+- [ ] Coming back to home forgets the search and the scroll position.
+
+iPhone and iPad
+- [ ] A plain push instead of the zoom from the cover.
+- [ ] Search, tools and options appear without the glass changing shape.
+- [ ] Hand-set durations instead of the system's springs. Movement in the list is not dropped with Reduce Motion.
+- [ ] No feedback for choosing a kind or for saving.
+- [ ] Sheets in the web view don't bounce at their ends.
+
 ## Next, in rough order
 
 1. Try it on real phones, with real documents. Everything so far is emulators and generated files.

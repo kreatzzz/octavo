@@ -4,9 +4,11 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +63,12 @@ fun Leader(name: String, place: String, under: String, modifier: Modifier = Modi
         if (under.isNotEmpty()) Text(under, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+/** Words to tap. Like every button here, its shape tightens when pressed. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun TextButton(onClick: () -> Unit, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
+    androidx.compose.material3.TextButton(onClick, ButtonDefaults.shapes(), enabled = enabled, content = content)
 
 /** An icon in a toolbar. It has no room for words, so the label is spoken. Its shape tightens when pressed. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

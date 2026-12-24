@@ -4,7 +4,19 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -40,18 +52,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,7 +92,13 @@ import io.github.kreatzzz.octavo.reader.Failure
 import io.github.kreatzzz.octavo.reader.MediaReader
 import io.github.kreatzzz.octavo.reader.PdfReader
 import io.github.kreatzzz.octavo.reader.Reader
+import io.github.kreatzzz.octavo.isDark
+import io.github.kreatzzz.octavo.reader.PhotoReader
+import io.github.kreatzzz.octavo.reader.WebReader
 import kotlinx.coroutines.delay
+
+/** What the bar at the bottom holds. */
+private enum class Bar { Dock, Edit, Search, Special }
 
 private enum class Open { Contents, Details, Pages, Jump, Save }
 
@@ -97,7 +114,8 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
     val name = reader.title ?: reader.doc.name
 
     fun leave() { if (reader.dirty) open = Open.Save else app.back() }
-    BackHandler {
+    // Leaving is the screens' own business. Here Back only ends what is going on inside the document.
+    BackHandler(searching || reader.editing || reader.dirty) {
         when {
             searching -> { searching = false; reader.find("") }
             reader.editing && !reader.dirty -> reader.changeEditing(false)
@@ -119,41 +137,65 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
         reader.message = null
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(colors.surface)) {
+    val motion = MaterialTheme.motionScheme
+    val fade = motion.defaultEffectsSpec<Float>()
+    val spring = motion.defaultSpatialSpec<Float>()
+    val move = motion.defaultSpatialSpec<IntOffset>()
+    val behind = behind(reader, app)
+    BoxWithConstraints(Modifier.documentOf(reader.doc.id).fillMaxSize().background(behind)) {
+        val phone = maxWidth < 700.dp
         val wide = maxWidth >= 840.dp && reader.outline.isNotEmpty()
         var side by remember { mutableStateOf(true) }
-        Row(Modifier.fillMaxSize()) {
-            if (wide && side && shown) {
+        Box(Modifier.fillMaxSize()) {
+            // The page makes room at once and the panel slides into it. Laying a document out again for every frame would stutter.
+            AnimatedVisibility(wide && side, enter = fadeIn(fade) + slideInHorizontally(move) { -it }, exit = fadeOut(fade) + slideOutHorizontally(move) { -it }) {
                 Surface(Modifier.width(300.dp).fillMaxHeight(), color = colors.surfaceContainerLow) {
                     Outline(reader, reader::goTo, padding = PaddingValues(top = bars.calculateTopPadding() + 80.dp, bottom = bars.calculateBottomPadding() + 24.dp))
                 }
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.padding(start = if (wide && side) 300.dp else 0.dp).fillMaxSize()) {
                 val failure = reader.failure
-                if (failure == null) reader.Content(PaddingValues(top = bars.calculateTopPadding() + 72.dp, bottom = bars.calculateBottomPadding() + 88.dp))
-                else CannotOpen(reader, failure, app)
-                if (!reader.ready && failure == null) Waiting(Modifier.align(Alignment.Center))
+                val padding = PaddingValues(top = bars.calculateTopPadding() + 72.dp, bottom = bars.calculateBottomPadding() + 88.dp)
+                if (failure == null) {
+                    val seen by animateFloatAsState(if (reader.shown) 1f else 0f, fade, label = "document")
+                    if (phone && seen < 1f) FirstPage(reader, app, padding)
+                    // Never quite invisible, or a web page would stop laying itself out.
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = seen.coerceIn(0.01f, 1f) }) { reader.Content(padding) }
+                } else CannotOpen(reader, failure, app)
+                Waiting(!reader.shown && failure == null, Modifier.align(Alignment.Center))
 
                 // Keeps the clock readable over whatever scrolls beneath it.
-                Box(Modifier.fillMaxWidth().height(bars.calculateTopPadding() + 12.dp).background(Brush.verticalGradient(listOf((if (reader is PdfReader) colors.canvas else colors.surface).copy(alpha = 0.9f), Color.Transparent))))
+                Box(Modifier.fillMaxWidth().height(bars.calculateTopPadding() + 12.dp).background(Brush.verticalGradient(listOf(behind.copy(alpha = 0.9f), behind.copy(alpha = 0f)))))
 
                 Column(Modifier.align(Alignment.BottomCenter).imePadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(bottom = bars.calculateBottomPadding() + 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val special = reader.bar
-                    if (reader.editing && reader is PdfReader && special == null && reader.edit.tool != null) Surface(shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 3.dp) { reader.edit.ToolOptions() }
-                    AnimatedVisibility(shown || special != null, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
-                        when {
-                            special != null -> HorizontalFloatingToolbar(true, expandedShadowElevation = 3.dp) { special() }
-                            searching -> SearchBar(reader) { searching = false; reader.find("") }
+                    val tool = (reader as? PdfReader)?.edit?.tool.takeIf { reader.editing && special == null }
+                    AnimatedVisibility(tool != null, enter = fadeIn(fade) + scaleIn(spring), exit = fadeOut(fade) + scaleOut(spring)) {
+                        Surface(shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 3.dp) { lastOf(tool)?.let { (reader as PdfReader).edit.ToolOptions(it) } }
+                    }
+                    AnimatedVisibility(shown || special != null, enter = fadeIn(fade) + slideInVertically(move) { it / 2 }, exit = fadeOut(fade) + slideOutVertically(move) { it / 2 }) {
+                        val now = when {
+                            special != null -> Bar.Special
+                            searching -> Bar.Search
+                            reader.editing -> Bar.Edit
+                            else -> Bar.Dock
+                        }
+                        // One bar that changes what it holds: the old tools fade, and it settles to its new size from the middle.
+                        AnimatedContent(now, transitionSpec = { fadeIn(fade) + scaleIn(spring, 0.92f) togetherWith fadeOut(fade) using SizeTransform(false) { _, _ -> motion.defaultSpatialSpec() } }, contentAlignment = Alignment.Center, label = "bar") { bar ->
+                            when (bar) {
+                            Bar.Special -> HorizontalFloatingToolbar(true, expandedShadowElevation = 3.dp) { lastOf(special)?.invoke() }
+                            Bar.Search -> SearchBar(reader) { searching = false; reader.find("") }
                             else -> FlowRow(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                                Dock(reader, app, wide, { searching = true }, { if (wide && it == Open.Contents) side = !side else open = it })
-                                if (!reader.editing) PlaceLabel(reader) { open = if (reader.outline.size == reader.place?.count && reader.outline.isNotEmpty()) Open.Contents else Open.Jump }
+                                Dock(reader, app, wide, bar == Bar.Edit, { searching = true }, { if (wide && it == Open.Contents) side = !side else open = it })
+                                if (bar == Bar.Dock) PlaceLabel(reader) { open = if (reader.outline.size == reader.place?.count && reader.outline.isNotEmpty()) Open.Contents else Open.Jump }
+                            }
                             }
                         }
                     }
                 }
             }
         }
-        AnimatedVisibility(shown, Modifier.align(Alignment.TopStart), enter = fadeIn() + slideInVertically { -it / 2 }, exit = fadeOut() + slideOutVertically { -it / 2 }) {
+        AnimatedVisibility(shown, Modifier.align(Alignment.TopStart), enter = fadeIn(fade) + slideInVertically(move) { -it / 2 }, exit = fadeOut(fade) + slideOutVertically(move) { -it / 2 }) {
             Surface(
                 Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(start = 12.dp, end = 12.dp, top = 8.dp).widthIn(max = 480.dp),
                 shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 3.dp,
@@ -184,10 +226,10 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Dock(reader: Reader, app: Octavo, wide: Boolean, onSearch: () -> Unit, onOpen: (Open) -> Unit) {
+private fun Dock(reader: Reader, app: Octavo, wide: Boolean, editing: Boolean, onSearch: () -> Unit, onOpen: (Open) -> Unit) {
     var more by remember { mutableStateOf(false) }
     HorizontalFloatingToolbar(true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(), expandedShadowElevation = 3.dp) {
-        if (reader.editing) {
+        if (editing) {
             reader.EditTools()
             Tool(R.drawable.check, "Done") { if (reader.dirty) onOpen(Open.Save) else reader.changeEditing(false) }
             return@HorizontalFloatingToolbar
@@ -258,18 +300,37 @@ private fun SearchBar(reader: Reader, onClose: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** What lies behind the document, so nothing changes colour when it arrives. */
 @Composable
-private fun Waiting(modifier: Modifier) {
-    var time by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) { delay(300); time = 1; delay(4700); time = 2 }
-    if (time > 0) Column(modifier.padding(32.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-        LoadingIndicator(Modifier.semantics { contentDescription = "Opening" })
-        if (time > 1) Text("Still opening. This is a big one.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-    }
+private fun behind(reader: Reader, app: Octavo): Color = when {
+    reader is MediaReader && reader.doc.kind == "video" || reader is WebReader && reader.kind == "comic" && isDark(app.settings) -> Color.Black
+    reader is PdfReader || reader is PhotoReader || reader is WebReader && (reader.kind in PAPER || reader.kind == "image") -> MaterialTheme.colorScheme.canvas
+    else -> MaterialTheme.colorScheme.surface
+}
+
+private val PAPER = setOf("word", "odt", "rtf", "slides", "odp", "legacy", "comic")
+
+/** The first page from last time, where the real one will be, so a slow file has something to look at from the start. */
+@Composable
+private fun FirstPage(reader: Reader, app: Octavo, padding: PaddingValues) {
+    val paper = reader is PdfReader || reader is PhotoReader || reader is WebReader && reader.kind in PAPER
+    // Further in, another page is about to appear.
+    if (!paper || reader.doc.fraction > 0.001f || reader is PdfReader && app.settings.darkPages) return
+    val face = faceOf(reader.doc.id, app.library) ?: return
+    if (reader is PhotoReader) Image(face, null, Modifier.fillMaxSize())
+    else Image(face, null, Modifier.fillMaxWidth().padding(top = padding.calculateTopPadding()).padding(horizontal = if (reader is PdfReader) 0.dp else 8.dp), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
+}
+
+/** What was there last, so something on its way out keeps its contents. */
+@Composable
+private fun <T : Any> lastOf(value: T?): T? {
+    val last = remember { mutableStateOf(value) }
+    if (value != null) last.value = value
+    return value ?: last.value
 }
 
 /** Never a dead end: say what happened, then offer every other way to look at the file. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CannotOpen(reader: Reader, failure: Pair<Failure, String>, app: Octavo) {
     val doc = reader.doc
@@ -286,7 +347,7 @@ private fun CannotOpen(reader: Reader, failure: Pair<Failure, String>, app: Octa
                 password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { reader.unlock(password) },
             )
-            androidx.compose.material3.Button({ reader.unlock(password) }, enabled = password.isNotEmpty()) { Text("Open") }
+            androidx.compose.material3.Button({ reader.unlock(password) }, ButtonDefaults.shapes(), enabled = password.isNotEmpty()) { Text("Open") }
         } else Column {
             @Composable
             fun action(name: String, run: () -> Unit) = Text(name, Modifier.fillMaxWidth().clickable(onClick = run).padding(vertical = 13.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)

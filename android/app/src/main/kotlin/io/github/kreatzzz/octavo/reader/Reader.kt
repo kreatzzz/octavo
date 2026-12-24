@@ -73,6 +73,11 @@ abstract class Reader(val doc: OpenDoc) {
     open suspend fun print(activity: Activity) {}
     /** The face of the document for the home screen, about `width` pixels wide. */
     open suspend fun cover(width: Int): Bitmap? = null
+    /** Something can be seen. Until then the first page from last time stands in for it, or a sign that it is loading. */
+    open val shown: Boolean get() = ready
+
+    /** The screen is on its way out. Nothing may go on by itself, but it still has to look the same. */
+    open fun rest() {}
     open fun close() {}
 
     /** Draws the document edge to edge. `padding` is the space the floating controls cover. */
