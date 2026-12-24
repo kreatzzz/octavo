@@ -1,6 +1,6 @@
 # Octavo plan
 
-One app that opens almost any file on a phone or tablet. Android in Material 3 Expressive, iPhone and iPad in Liquid Glass. Offline, no accounts, no ads, no telemetry, no AI.
+One app that opens almost any file on a phone or tablet. Android in Material 3 Expressive, iPhone and iPad in Liquid Glass. Works offline, no accounts, no ads, no telemetry, no AI. The Android app goes online only for its own updates.
 
 This file is the working state. Read it first when picking the work up again.
 
@@ -17,7 +17,7 @@ This file is the working state. Read it first when picking the work up again.
 
 ## Now
 
-- Android: all 15 device tests pass. The published APK was checked: signature, no internet permission, opens ten kinds of file on an emulator.
+- Android: all 15 device tests pass. The published APK was checked: signature, permissions, opens ten kinds of file on an emulator.
 - iPhone: all 8 UI tests pass, in the simulator. They open every file, and edit, search, share, save, print, unlock, and look at dark mode and large text. The unsigned app for real iPhones builds.
 - iPad: home, search, sound, drawing and dark mode are checked. Opening every file and saving edits runs on the iPhone simulator only.
 - 0.2.0 has the new home page, links that work in every format, and editing for Word, Excel, CSV and PowerPoint.
@@ -34,7 +34,7 @@ This file is the working state. Read it first when picking the work up again.
 ## How it is tested
 
 - `renderers`: `bun test src` (formulas, Word and CSV edits, links), `bun scripts/check.ts` (every format in a phone-sized Chromium, with screenshots, prints and edits in `screens/renderers`), then `uv run scripts/check_edits.py` (opens the edited files with python-docx, openpyxl and python-pptx). `bun scripts/sweep.ts FOLDER OUT` opens a folder of real files and lists what fails.
-- `android`: device tests on an API 36 emulator in GitHub Actions. They open every fixture, edit, save, share and print through the screen. Two emulators run side by side (files, changes), each with an `android-screens-…` artifact.
+- `android`: device tests on an API 36 emulator in GitHub Actions. They open every fixture, edit, save, share and print through the screen. Two emulators run side by side (files, changes), and a third (`android/ci/update.py`) installs a signed older app that has to find, download and install a newer one, and refuse a tampered, foreign or older one. Each has an `android-screens-…` artifact.
 - `ios`: UI tests on iPhone 17 Pro and iPad Pro simulators with iOS 26.5. Four jobs run side by side (files, everyday, looks, iPad), each with an `ios-screens-…` artifact. When no Apple-silicon Mac is free, `gh workflow run ios.yml -f intel=true` uses Intel ones with iOS 26.2.
 - Nothing has run on a real phone yet.
 
@@ -45,7 +45,10 @@ This file is the working state. Read it first when picking the work up again.
 - **Android PDF engine: MuPDF** (AGPL). It does rendering, search, outlines, annotations, forms, page changes and incremental saving, which `androidx.pdf` can't yet. So the repo is AGPL-3.0-or-later, like Quire.
 - **iOS PDF engine: PDFKit.** Native and good. The iOS app therefore has no AGPL third-party code in it, which matters because the App Store's terms conflict with other people's (A)GPL code.
 - **Shared renderers in a web view** for Office, text, code, Markdown, e-books, email and the rest. One implementation that can be tested on a Linux server. Text and code are viewed there (virtualised) and edited in a native text field.
-- **No internet permission on Android.** The system itself guarantees Octavo stays offline. On iOS the web view blocks every load that isn't the app's own scheme.
+- **Internet on Android only for updates** (since 0.2.0, asked for by Krish). Until 0.1.1 the app had no internet permission, so the system itself kept it offline. Now three things do that for documents: the page's content policy, `blockNetworkLoads`, and request interception that answers only for the app's own files. The player gets a data source without a network, and MuPDF has no network code. `StaysOfflineTest` opens files that ask for remote things while listening for connections. On iOS the web view blocks every load that isn't the app's own scheme.
+- **How updates are found.** `android.json` on the `updates` branch, read through raw.githubusercontent.com. GitHub's "latest release" address skips pre-releases, and its API allows 60 questions an hour per address, which phones on one mobile network share. The Release workflow writes the file last, after downloading the published APKs and comparing them.
+- **Android asks before each update.** `UPDATE_PACKAGES_WITHOUT_USER_ACTION` would skip the question, but the app would then vanish without a word, so it isn't used. Installing starts only from the home page, where no document is open, so unsaved changes can't be lost.
+- **No self-update on iPhone.** Apple allows it only through the App Store or TestFlight.
 - **Files are copied before opening** (except audio and video), so a provider going away can't break a document in use and the original is never touched by accident. Edits save a copy by default.
 
 - **PDF saving differs.** Android adds changes after the original bytes (MuPDF). PDFKit rewrites the whole file, so on iPhone a changed PDF can only be saved as a copy, and signed or encrypted ones can't be changed.
@@ -62,7 +65,7 @@ This file is the working state. Read it first when picking the work up again.
 
 ## Releasing
 
-Raise `versionCode` and `versionName` in `android/app/build.gradle.kts` and the version in the Xcode project, update `docs/release.md`, then push a tag such as `v0.1.0`. The Release workflow signs the APK, tries it on an emulator and publishes a pre-release.
+Raise `versionCode` and `versionName` in `android/app/build.gradle.kts` and the version in the Xcode project, update `docs/release.md` and the one line in `docs/whats-new.txt` that installed apps show, then push a tag such as `v0.1.0`. The Release workflow signs the APK, tries it on an emulator, publishes a pre-release, tells installed apps about it, and lets an older app update itself to it. Losing the signing key would end updates for everyone: Android accepts them only with the same key.
 
 ## Building here
 

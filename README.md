@@ -2,7 +2,7 @@
 
 One quiet app that opens almost any file on your phone: PDF, Word, Excel, PowerPoint, OpenDocument, pictures from HEIC to Photoshop, e-books, archives, code, email, sound and film. The document fills the screen, and the home screen reads like a book's contents page, with each file and the place you stopped.
 
-It works offline. There are no accounts, no ads, no tracking and nothing to buy. The Android app doesn't even ask for internet access.
+It works offline. There are no accounts, no ads, no tracking and nothing to buy. Your files never leave the phone. The Android app goes online for one thing only: to look for its own updates. You can turn that off.
 
 **This is an early version.** It has been tested on an Android emulator and on iPhone and iPad simulators, not yet on real phones. Keep your originals.
 
@@ -26,7 +26,7 @@ It works offline. There are no accounts, no ads, no tracking and nothing to buy.
 
 ## Get it
 
-- **Android 9 or later:** download `octavo.apk` from the newest [release](https://github.com/kreatzzz/octavo/releases) and open it on your phone.
+- **Android 9 or later:** download `octavo.apk` from the newest [release](https://github.com/kreatzzz/octavo/releases) and open it on your phone. From 0.2.0 on, the app tells you about new versions and installs them when you say so.
 - **iPhone and iPad, iOS 26 or later:** Apple requires you to sign the app with your own account first. [How to do that](docs/iphone.md).
 
 ## What it does
@@ -44,6 +44,16 @@ It works offline. There are no accounts, no ads, no tracking and nothing to buy.
 ## Safety
 
 Files are treated as hostile. Macros and scripts in documents never run. Office files, web pages, books and email are drawn in a locked web view that can't reach the network. Archives can't write outside their folder or unpack without limit.
+
+## What the Android app does online
+
+Once a day, when its home page is showing, Octavo reads [one small file](https://github.com/kreatzzz/octavo/blob/updates/android.json) at GitHub that names the newest version. If you tap Update, it downloads that version from this repository's releases. It sends no identifiers, no phone model and nothing about your files. As with any download, GitHub can see the address your request comes from. The switch is in Settings, under Look for updates.
+
+An update is installed only if its size and checksum are right, it is newer, and it is signed with the same key as the app you have. Android asks you before it installs.
+
+Documents get no network at all. A web page or email that asks for a picture from the internet gets nothing, and a test on every change listens for exactly that. The code that goes online is one file: [Updater.kt](android/app/src/main/kotlin/io/github/kreatzzz/octavo/Updater.kt).
+
+The iPhone app never goes online. Apple lets apps update themselves only through the App Store or TestFlight, so there a new version has to be installed the way the first one was.
 
 ## Build it
 

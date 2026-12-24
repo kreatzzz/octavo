@@ -1,5 +1,6 @@
 // Opens every test file in a phone-sized headless browser, checks what the renderer reports, and saves a screenshot.
 //   bun run build && bun scripts/check.ts [name filter]
+import { existsSync } from "node:fs";
 import { type Browser, type Page, chromium } from "playwright";
 import type { FromHost, ToHost } from "../src/host";
 
@@ -85,6 +86,8 @@ const cases: Case[] = [
   { file: "links.eml", kind: "email", taps: [[WEB, WEB], ["erasmus@example.com", "mailto:erasmus@example.com"]] },
   { file: "people.vcf", kind: "contact", taps: [["+39 041 000 000", "tel:+39041000000"], ["aldus@example.com", "mailto:aldus@example.com"], ["https://example.com/press", "https://example.com/press"]] },
   { file: "links.epub", kind: "ebook", look: bookLinks },
+  // These ask for pictures, styles, fonts and films from the internet. Any request that gets out is reported.
+  ...Object.entries({ html: "html", md: "markdown", eml: "email", svg: "image", epub: "ebook", docx: "word", pptx: "slides", rtf: "rtf", odt: "odt" }).map(([ext, kind]) => ({ file: `remote.${ext}`, kind })),
   // Edits are saved to screens/renderers/edited, where check_edits.py opens them with other software.
   {
     file: "history.docx", kind: "word",
@@ -280,6 +283,7 @@ async function run(browser: Browser, test: Case, index: number): Promise<string[
       return route.abort();
     }
     const path = url.pathname === "/document" ? `${fixtures}/${test.file}` : dist + url.pathname;
+    if (!existsSync(path)) return route.fulfill({ status: 403 });
     return route.fulfill({ path, contentType: url.pathname === "/document" ? "application/octet-stream" : types[path.split(".").pop()!] });
   });
   const until = async <T extends ToHost["type"]>(...wanted: T[]) => {

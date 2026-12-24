@@ -2,6 +2,8 @@
 
 Apple only lets an app run on a real device when it is signed by an Apple account. Octavo's builds are not signed, so this step needs you. You need iOS or iPadOS 26 or later.
 
+New versions have to be installed the same way. Apple lets an app update itself only through the App Store or TestFlight, so Octavo can't do on an iPhone what it does on Android.
+
 ## With a Mac (free Apple account)
 
 1. Install Xcode 26 or later from the App Store, and [Bun](https://bun.sh).

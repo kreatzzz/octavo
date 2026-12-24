@@ -205,6 +205,10 @@ class Settings(context: Context) {
     var textSize by mutableStateOf(store.getFloat("textSize", 1f))
         private set
 
+    var updates by mutableStateOf(store.getBoolean("updates", true))
+        private set
+
+    fun chooseUpdates(value: Boolean) { updates = value; store.edit().putBoolean("updates", value).apply() }
     fun chooseAppearance(value: String) { appearance = value; store.edit().putString("appearance", value).apply() }
     fun chooseWallpaperColors(value: Boolean) { wallpaperColors = value; store.edit().putBoolean("wallpaperColors", value).apply() }
     fun chooseDarkPages(value: Boolean) { darkPages = value; store.edit().putBoolean("darkPages", value).apply() }

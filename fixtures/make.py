@@ -738,6 +738,73 @@ def links():
     c.save()
 
 
+def remote():
+    """Files that ask for things from the internet. The Android test listens at this address and must hear nothing."""
+    import docx, pikepdf
+    from docx.opc.constants import RELATIONSHIP_TYPE
+    from pptx import Presentation
+    from pptx.util import Inches
+    from reportlab.pdfgen import canvas
+
+    at = lambda name, scheme="http": f"{scheme}://127.0.0.1:8917/{name}"
+    css = f"@import url({at('import.css')}); @font-face {{ font-family: Far; src: url({at('font.woff2')}) }} body {{ font-family: Far; background: url({at('back.png')}) }}"
+    page = (
+        f'<img src="{at("a.png")}"><img src="{at("b.png", "https")}"><img srcset="{at("c.png")} 2x"><picture><source srcset="{at("d.webp")}"><img></picture>'
+        f'<video src="{at("film.mp4")}" poster="{at("poster.png")}" autoplay></video><audio src="{at("sound.mp3")}" autoplay></audio><video><source src="{at("e.mp4")}"><track src="{at("words.vtt")}"></video>'
+        f'<iframe src="{at("frame.html")}"></iframe><object data="{at("object.svg")}"></object><embed src="{at("embed.svg")}"><input type="image" src="{at("button.png")}">'
+        f'<table background="{at("table.png")}"><tr><td style="background: url({at("cell.png")})">Cell</td></tr></table>'
+        f'<svg width="9" height="9"><image href="{at("inner.png")}" width="9" height="9"/><use href="{at("use.svg")}#a"/></svg><p>Nothing from outside</p>'
+    )
+    head = f'<title>Remote</title><meta http-equiv="refresh" content="1;url={at("moved.html")}"><link rel="stylesheet" href="{at("style.css")}"><link rel="preload" as="image" href="{at("early.png")}"><link rel="icon" href="{at("icon.png")}"><base href="{at("")}"><style>{css}</style><script src="{at("script.js")}"></script>'
+    (OUT / "remote.html").write_text(f"<!doctype html><head>{head}</head><body>{page}</body>")
+    (OUT / "remote.md").write_text(f"# Remote\n\n![picture]({at('md.png')})\n\n{page}\n")
+    (OUT / "remote.eml").write_text(f"From: Aldus <aldus@example.com>\nTo: erasmus@example.com\nSubject: Remote\nMIME-Version: 1.0\nContent-Type: text/html; charset=utf-8\n\n<html><head>{head}</head><body>{page}</body></html>\n")
+    (OUT / "remote.svg").write_text(f'<?xml-stylesheet href="{at("sheet.css")}" type="text/css"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="300" height="300"><style>{css}</style><rect width="200" height="200" fill="teal"/><image xlink:href="{at("svg.png")}" width="99" height="99"/></svg>')
+    with zipfile.ZipFile(OUT / "remote.epub", "w") as z:
+        z.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
+        z.writestr("META-INF/container.xml", '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        z.writestr("book.opf", '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">remote</dc:identifier><dc:title>Remote</dc:title><dc:language>en</dc:language></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>')
+        z.writestr("a.xhtml", f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Remote</title><link rel="stylesheet" href="{at("book.css")}"/><style>{css}</style></head><body><p>Nothing from outside</p><img src="{at("book.png")}"/><video src="{at("book.mp4")}" autoplay="autoplay"></video><iframe src="{at("book.html")}"></iframe></body></html>')
+
+    # Pictures that Office files only point to.
+    def point_outside(part, picture):
+        blip = picture.xpath(".//a:blip")[0]
+        link = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+        del blip.attrib[link + "embed"]
+        blip.set(link + "link", part.relate_to(at("office.png"), RELATIONSHIP_TYPE.IMAGE, is_external=True))
+    dot = io.BytesIO()
+    photo(40, 30).save(dot, "PNG")
+    doc = docx.Document()
+    doc.add_paragraph("Nothing from outside")
+    dot.seek(0)
+    point_outside(doc.part, doc.add_picture(dot)._inline)
+    doc.save(OUT / "remote.docx")
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[5])
+    slide.shapes.title.text = "Nothing from outside"
+    dot.seek(0)
+    point_outside(slide.part, slide.shapes.add_picture(dot, Inches(1), Inches(2), Inches(3))._element)
+    deck.save(OUT / "remote.pptx")
+    (OUT / "remote.rtf").write_text(rf'{{\rtf1\ansi{{\fonttbl{{\f0 Times New Roman;}}}}\f0\fs24 Nothing from outside\par {{\field{{\*\fldinst INCLUDEPICTURE "{at("rtf.png")}" \\d}}{{\fldrslt picture}}}}\par}}')
+    names = "".join(f' xmlns:{k}="urn:oasis:names:tc:opendocument:xmlns:{v}:1.0"' for k, v in {"office": "office", "text": "text", "draw": "drawing", "svg": "svg-compatible"}.items()) + ' xmlns:xlink="http://www.w3.org/1999/xlink"'
+    with zipfile.ZipFile(OUT / "remote.odt", "w") as z:
+        z.writestr("mimetype", "application/vnd.oasis.opendocument.text", zipfile.ZIP_STORED)
+        z.writestr("META-INF/manifest.xml", '<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"/>')
+        z.writestr("content.xml", f'<?xml version="1.0"?><!DOCTYPE office:document-content SYSTEM "{at("x.dtd")}"><office:document-content{names}><office:body><office:text><text:p>Nothing from outside</text:p><text:p><draw:frame svg:width="3cm" svg:height="3cm"><draw:image xlink:href="{at("odt.png")}"/></draw:frame></text:p></office:text></office:body></office:document-content>')
+
+    # A PDF that opens an address by itself, and keeps a picture's data somewhere else.
+    path = OUT / "remote.pdf"
+    c = canvas.Canvas(str(path))
+    c.drawString(72, 700, "Nothing from outside")
+    c.save()
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        pdf.Root.OpenAction = pikepdf.Dictionary(S=pikepdf.Name.URI, URI=at("open.html"))
+        image = pdf.make_stream(b"", Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=9, Height=9, ColorSpace=pikepdf.Name.DeviceGray, BitsPerComponent=8, F=pikepdf.Dictionary(FS=pikepdf.Name.URL, F=at("pdf.png")))
+        pdf.pages[0].Resources.XObject = pikepdf.Dictionary(Far=pdf.make_indirect(image))
+        pdf.pages[0].contents_add(b"q 99 0 0 99 72 500 cm /Far Do Q")
+        pdf.save(path)
+
+
 def locked_office():
     from msoffcrypto.format.ooxml import OOXMLFile
 
@@ -776,7 +843,7 @@ def locked_office():
 if __name__ == "__main__":
     # The second group packs files made by the first.
     with ProcessPoolExecutor(3) as pool:
-        for group in [[word, images, pdfs, sheets, slides, open_document, texts, books, links], [archives, others, locked_office]]:
+        for group in [[word, images, pdfs, sheets, slides, open_document, texts, books, links, remote], [archives, others, locked_office]]:
             for job in [pool.submit(make) for make in group]:
                 job.result()
     print(f"{len(list(OUT.iterdir()))} files, {sum(f.stat().st_size for f in OUT.iterdir()) / 1e6:.0f} MB in {OUT}")

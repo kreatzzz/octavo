@@ -11,3 +11,5 @@ fixtures/out
 screens
 .DS_Store
 *.jks
+updates
+__pycache__

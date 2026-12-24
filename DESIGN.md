@@ -123,6 +123,8 @@ Android uses Google Sans Flex and iOS uses SF Pro, both at regular weight for ne
 3. **The file read last**, large: its first page, name, place, and how far along it is. One tap goes on reading. Two of them on wide screens.
 4. **Everything else**, set like the contents of a book: a small first page, the name, a row of leader dots, and the place you stopped. Under the name, one quiet line says what it is. Kept files come first, the rest is grouped by when it was last open: Today, Yesterday, This week, This month, Earlier.
 
+On Android, a new version of Octavo gets one quiet line under the name, with its button at the end. The same line then carries the progress, the next step or what went wrong. It never covers a document and never opens a dialog of its own.
+
 The covers are the document's own first page, made on the device the first time it is read. A locked file never gets one. Files without a picture get a plain sheet with their ending on it, not an icon.
 
 **The reader is only the document.** Three things float over it:

@@ -74,6 +74,9 @@ import io.github.kreatzzz.octavo.Formats
 import io.github.kreatzzz.octavo.Library
 import io.github.kreatzzz.octavo.R
 import io.github.kreatzzz.octavo.Settings
+import io.github.kreatzzz.octavo.Step
+import io.github.kreatzzz.octavo.Updater
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -83,7 +86,7 @@ import java.time.temporal.ChronoUnit
 
 /** The contents page: what you were reading, then everything opened lately and where each was left. */
 @Composable
-fun HomeScreen(library: Library, settings: Settings, message: String?, onPick: () -> Unit, onOpen: (Entry) -> Unit, onShare: (Entry) -> Unit) {
+fun HomeScreen(library: Library, settings: Settings, updater: Updater, message: String?, onPick: () -> Unit, onOpen: (Entry) -> Unit, onShare: (Entry) -> Unit) {
     var choosing by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     var group by rememberSaveable { mutableStateOf<String?>(null) }
@@ -93,6 +96,15 @@ fun HomeScreen(library: Library, settings: Settings, message: String?, onPick: (
     val narrowed = chosen != null || !query.isNullOrBlank()
     val shown = library.entries.filter { (chosen == null || library.formats.group(it.kind) == chosen) && it.name.contains(query.orEmpty().trim(), ignoreCase = true) }
     BackHandler(query != null || chosen != null) { if (query != null) query = null else group = null }
+
+    LifecycleResumeEffect(updater) {
+        updater.homeShown(settings.updates)
+        onPauseOrDispose { updater.homeHidden() }
+    }
+    val context = LocalContext.current
+    LaunchedEffect(updater.question) {
+        updater.question?.let { context.startActivity(it); updater.questionShown() }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -118,6 +130,8 @@ fun HomeScreen(library: Library, settings: Settings, message: String?, onPick: (
                     }
                 }
                 message?.let { across("message") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) } }
+                // What was asked for in the settings is answered there.
+                if (updater.step !in listOf(Step.Quiet, Step.Checking, Step.Newest)) across("update") { UpdateLine(updater, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                 if (library.entries.isEmpty()) across("welcome") { Welcome() }
                 if (present.size > 1) across("groups") { Groups(library.formats.groups.filter { it in present }, chosen) { group = it } }
                 items(latest, { it.id }) { Latest(it, library, onOpen, onShare, Modifier.animateItem()) }
@@ -130,7 +144,7 @@ fun HomeScreen(library: Library, settings: Settings, message: String?, onPick: (
             }
         }
     }
-    if (choosing) SettingsSheet(settings) { choosing = false }
+    if (choosing) SettingsSheet(settings, updater) { choosing = false }
 }
 
 private fun LazyGridScope.across(key: String, content: @Composable () -> Unit) = item("across $key", { GridItemSpan(maxLineSpan) }) { content() }
@@ -161,7 +175,7 @@ private fun Section(name: String) = Text(
 @Composable
 private fun Welcome() = Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(20.dp)) {
     Text("Documents, sheets, slides, pictures, books, archives, film and music.", style = MaterialTheme.typography.headlineMedium)
-    Text("Files you open are listed here, with the place you stopped. Everything stays on this phone. Octavo has no way to go online.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+    Text("Files you open are listed here, with the place you stopped. Everything stays on this phone. Octavo goes online only to look for its own updates.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
 }
 
 @Composable

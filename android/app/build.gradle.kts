@@ -11,8 +11,15 @@ android {
         applicationId = "io.github.kreatzzz.octavo"
         minSdk = 28
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.2.0"
+        // The update tests build an older and a newer Octavo from the same code.
+        versionCode = providers.gradleProperty("octavo.code").orNull?.toInt() ?: 3
+        versionName = providers.gradleProperty("octavo.version").orNull ?: "0.2.0"
+        // Where updates are looked for. Only the tests point this at the computer they run on.
+        val testUpdates = providers.gradleProperty("octavo.updates").orNull
+        buildConfigField("String", "UPDATE_LIST", "\"${testUpdates?.plus("/android.json") ?: "https://raw.githubusercontent.com/kreatzzz/octavo/updates/android.json"}\"")
+        buildConfigField("String", "UPDATE_FILES", "\"${testUpdates ?: "https://github.com/kreatzzz/octavo/releases/download"}\"")
+        buildConfigField("boolean", "UPDATE_TEST", "${testUpdates != null}")
+        manifestPlaceholders["cleartext"] = testUpdates != null
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -28,7 +35,11 @@ android {
     }
 
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = ".debug"
+            // Lets the test of documents that ask for the internet see plain requests too.
+            manifestPlaceholders["cleartext"] = true
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

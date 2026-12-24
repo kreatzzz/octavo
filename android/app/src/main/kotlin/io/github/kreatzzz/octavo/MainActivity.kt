@@ -54,6 +54,7 @@ interface Octavo {
 class MainActivity : ComponentActivity(), Octavo {
     override val library by lazy { Library(applicationContext) }
     override val settings by lazy { Settings(applicationContext) }
+    private val updater by lazy { Updater.of(this) }
     /** Open documents, the front one last. Archives stay beneath the file opened from inside them. */
     private val readers = mutableStateListOf<Reader>()
     internal val front get() = readers.lastOrNull()
@@ -75,7 +76,7 @@ class MainActivity : ComponentActivity(), Octavo {
             }
             OctavoTheme(settings) {
                 AnimatedContent(readers.lastOrNull(), transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.97f)) togetherWith fadeOut() }, label = "screen") { reader ->
-                    if (reader == null) HomeScreen(library, settings, message, { pick.launch(Unit) }, ::reopen, ::shareEntry)
+                    if (reader == null) HomeScreen(library, settings, updater, message, { pick.launch(Unit) }, ::reopen, ::shareEntry)
                     else ReaderScreen(reader, this@MainActivity)
                 }
             }

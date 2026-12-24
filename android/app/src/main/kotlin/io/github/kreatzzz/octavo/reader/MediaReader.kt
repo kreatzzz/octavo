@@ -49,7 +49,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.PlaceholderDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import io.github.kreatzzz.octavo.OpenDoc
 import io.github.kreatzzz.octavo.R
@@ -58,13 +61,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+/** Plays files on this phone only. A film that names an address on the internet gets nothing. */
+@OptIn(UnstableApi::class)
+internal fun localPlayer(context: Context) =
+    ExoPlayer.Builder(context, DefaultMediaSourceFactory(DefaultDataSource.Factory(context) { PlaceholderDataSource.INSTANCE }))
+
 @OptIn(UnstableApi::class)
 class MediaReader(private val context: Context, doc: OpenDoc) : Reader(doc) {
     private val audio = doc.kind == "audio"
     private var playing by mutableStateOf(false)
     private var length by mutableLongStateOf(0)
     private var artist by mutableStateOf<String?>(null)
-    private val player = ExoPlayer.Builder(context)
+    private val player = localPlayer(context)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(if (audio) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
         .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
