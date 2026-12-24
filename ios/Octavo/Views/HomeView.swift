@@ -202,7 +202,7 @@ private struct Cover: View {
             .overlay { shape.strokeBorder(.separator, lineWidth: 0.5) }
             .accessibilityHidden(true)
             .task(id: "\(entry.id) \(library.coverCount)") {
-                picture = await library.readFace(of: entry.id)
+                self.picture = await library.readFace(of: entry.id)
             }
     }
 }
