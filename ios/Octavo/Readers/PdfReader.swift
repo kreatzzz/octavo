@@ -95,6 +95,11 @@ final class PdfReader: Reader {
         moved()
     }
 
+    override func cover(_ width: CGFloat) async -> UIImage? {
+        guard let page = view.document?.page(at: 0) else { return nil }
+        return page.thumbnail(of: CGSize(width: width, height: width * 3), for: .cropBox)
+    }
+
     private var scroll: UIScrollView? { view.subviews.lazy.compactMap { $0 as? UIScrollView }.first }
 
     /// Keeps the first and last lines clear of the floating controls, which PDFKit doesn't do by itself.

@@ -37,10 +37,20 @@ class OpenFilesTest : OnDevice() {
 
     @Test
     fun homeAndControls() {
-        for (name in listOf("octavo.pdf", "history.docx", "budget.xlsx", "slides.pptx", "book.epub", "photo.jpg")) { open(name); Thread.sleep(500); back() }
+        for (name in listOf("octavo.pdf", "history.docx", "budget.xlsx", "slides.pptx", "book.epub", "clip.mp4", "bundle.zip", "photo.jpg")) { open(name); Thread.sleep(2200); back() }
         app.startActivity(app.packageManager.getLaunchIntentForPackage(app.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         assertTrue(device.wait(Until.hasObject(By.text("Open a file")), 60_000))
         picture("home")
+        device.findObject(By.text("Sheets")).click()
+        assertTrue("only sheets are left", device.wait(Until.gone(By.text("octavo.pdf")), 5_000) && device.hasObject(By.text("budget.xlsx")))
+        picture("home-sheets")
+        device.findObject(By.text("All")).click()
+        tapTool("Find a file")
+        assertTrue(device.wait(Until.hasObject(By.clazz("android.widget.EditText")), 5_000))
+        device.findObject(By.clazz("android.widget.EditText")).text = "HIST"
+        assertTrue("finds by name", device.wait(Until.gone(By.text("octavo.pdf")), 5_000) && device.hasObject(By.text("history.docx")))
+        picture("home-find")
+        tapTool("Close search")
         device.findObject(By.desc("Settings")).click()
         assertTrue(device.wait(Until.hasObject(By.text("Appearance")), 5_000))
         picture("settings")
@@ -85,6 +95,7 @@ class OpenFilesTest : OnDevice() {
             device.executeShellCommand("wm size 2560x1600")
             device.executeShellCommand("wm density 320")
             Thread.sleep(2500)
+            picture("wide-home")
             for (name in listOf("octavo.pdf", "history.docx", "budget.xlsx")) { open(name); picture("wide-$name", 1500); back() }
         } finally {
             device.executeShellCommand("cmd uimode night no")

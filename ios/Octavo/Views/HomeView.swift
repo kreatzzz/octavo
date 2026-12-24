@@ -1,39 +1,48 @@
 import SwiftUI
 
-/// The contents page: everything opened lately, and where each was left.
+/// The contents page: what you were reading, then everything opened lately and where each was left.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.horizontalSizeClass) private var width
     @State private var picking = false
     @State private var choosing = false
+    @State private var query = ""
+    @State private var group: String?
+
+    private var library: Library { app.library }
+    private var wide: Bool { width == .regular }
 
     var body: some View {
         @Bindable var app = app
-        let kept = app.library.entries.filter(\.kept)
-        let recent = app.library.entries.filter { !$0.kept }
+        let present = Set(library.entries.map { Formats.shared.group(of: $0.kind) })
+        // The last file of a group may have been removed while the group was chosen.
+        let chosen = group.flatMap { present.contains($0) ? $0 : nil }
+        let words = query.trimmingCharacters(in: .whitespaces)
+        let shown = library.entries.filter { (chosen == nil || Formats.shared.group(of: $0.kind) == chosen) && (words.isEmpty || $0.name.localizedStandardContains(words)) }
+        let narrowed = chosen != nil || !words.isEmpty
+        let latest = narrowed ? 0 : wide ? 2 : 1
         NavigationStack(path: $app.path) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
                     if let message = app.message { Text(message).font(.subheadline).foregroundStyle(.red).padding(.vertical, 8) }
-                    if app.library.entries.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Documents, sheets, slides, pictures, books, archives, film and music. Files you open are listed here, with the place you stopped.")
-                            Text("Everything stays on this device. Octavo never goes online.").font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 12)
+                    if library.entries.isEmpty { welcome }
+                    if present.count > 1 { groups(Formats.groups.filter(present.contains), chosen) }
+                    if latest > 0 {
+                        columns(spacing: 16) { ForEach(shown.prefix(latest)) { recent($0) } }.padding(.top, 16)
                     }
-                    if !kept.isEmpty {
-                        section("Kept")
-                        ForEach(kept) { line($0) }
-                        if !recent.isEmpty { section("Recent") }
+                    if narrowed, shown.isEmpty { Text("Nothing by that name here.").foregroundStyle(.secondary).padding(.vertical, 24) }
+                    ForEach(sections(Array(shown.dropFirst(latest))), id: \.name) { part in
+                        Text(part.name).font(.subheadline).foregroundStyle(.secondary).padding(.top, 24).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+                        columns(spacing: 0) { ForEach(part.entries) { line($0) } }
                     }
-                    ForEach(recent) { line($0) }
                 }
                 .scenePadding(.horizontal)
                 .padding(.bottom, 24)
-                .frame(maxWidth: 720, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: 1080, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
             .navigationTitle("Octavo")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Find a file")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { choosing = true } }
             }
@@ -53,21 +62,127 @@ struct HomeView: View {
         .sheet(isPresented: $choosing) { SettingsSheet() }
     }
 
-    private func section(_ name: String) -> some View {
-        Text(name).font(.subheadline).foregroundStyle(.secondary).padding(.top, 20).accessibilityAddTraits(.isHeader)
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Documents, sheets, slides, pictures, books, archives, film and music.").font(.title2)
+            Text("Files you open are listed here, with the place you stopped. Everything stays on this device. Octavo never goes online.").foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 12)
+    }
+
+    private func columns(spacing: CGFloat, @ViewBuilder _ content: () -> some View) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 32, alignment: .top), count: wide ? 2 : 1), alignment: .leading, spacing: spacing, content: content)
+    }
+
+    /// Narrows the list to one kind of file. Only kinds that are there are offered.
+    private func groups(_ names: [String], _ chosen: String?) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach([nil] + names.map(Optional.some), id: \.self) { name in
+                    Button { withAnimation(.smooth(duration: 0.25)) { group = name } } label: {
+                        Text(name ?? "All").font(.subheadline).padding(.horizontal, 14).padding(.vertical, 9)
+                            .foregroundStyle(name == chosen ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                            .background(name == chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: .capsule)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(name == chosen ? .isSelected : [])
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+        .padding(.top, 8)
+    }
+
+    /// Kept files first, the others by when they were last open.
+    private func sections(_ entries: [Entry]) -> [(name: String, entries: [Entry])] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let named = Dictionary(grouping: entries) { entry -> String in
+            if entry.kept { return "Kept" }
+            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: entry.opened), to: today).day ?? 0
+            return days <= 0 ? "Today" : days == 1 ? "Yesterday" : days < 7 ? "This week" : days < 31 ? "This month" : "Earlier"
+        }
+        return ["Kept", "Today", "Yesterday", "This week", "This month", "Earlier"].compactMap { name in named[name].map { (name, $0) } }
+    }
+
+    private func about(_ entry: Entry) -> String {
+        [
+            Formats.shared.name(of: entry.kind), entry.size.formatted(.byteCount(style: .file)),
+            entry.opened.timeIntervalSinceNow > -60 ? "just now" : entry.opened.formatted(.relative(presentation: .named)),
+        ].joined(separator: ", ")
+    }
+
+    /// The file read last, large, so going on is one tap away.
+    private func recent(_ entry: Entry) -> some View {
+        Button { app.reopen(entry) } label: {
+            HStack(spacing: 18) {
+                Cover(entry: entry, library: library, width: 112)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(entry.name).font(.title3).lineLimit(4)
+                    Text(about(entry)).font(.footnote).foregroundStyle(.secondary)
+                    if !entry.place.isEmpty { Text(entry.place).monospacedDigit().foregroundStyle(.tint).padding(.top, 8) }
+                    if entry.fraction > 0.01 { ProgressView(value: min(entry.fraction, 1)) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(16)
+            .background(.fill.quaternary, in: .rect(cornerRadius: 28))
+            .contentShape(.rect(cornerRadius: 28))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([entry.name, entry.place, about(entry)].filter { !$0.isEmpty }.joined(separator: ", "))
+            .accessibilityAddTraits(.isButton)
+        }
+        .buttonStyle(.plain)
+        .contextMenu { menu(entry) }
     }
 
     private func line(_ entry: Entry) -> some View {
         Button { app.reopen(entry) } label: {
-            Leader(name: entry.name, place: entry.place, under: [
-                Formats.shared.name(of: entry.kind), entry.size.formatted(.byteCount(style: .file)), entry.opened.timeIntervalSinceNow > -60 ? "just now" : entry.opened.formatted(.relative(presentation: .named)),
-            ].joined(separator: ", "))
+            HStack(spacing: 14) {
+                Cover(entry: entry, library: library, width: 42)
+                Leader(name: entry.name, place: entry.place, under: about(entry))
+            }
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            Button(entry.kept ? "Don’t keep" : "Keep") { withAnimation { app.library.setKept(entry.id, !entry.kept) } }
-            Button("Share") { app.share(entry) }
-            Button("Remove from this list", role: .destructive) { withAnimation { app.library.remove(entry) } }
-        }
+        .contextMenu { menu(entry) }
+    }
+
+    @ViewBuilder
+    private func menu(_ entry: Entry) -> some View {
+        Button(entry.kept ? "Don’t keep" : "Keep") { withAnimation { library.setKept(entry.id, !entry.kept) } }
+        Button("Share") { app.share(entry) }
+        Button("Remove from this list", role: .destructive) { withAnimation { library.remove(entry) } }
+    }
+}
+
+/// The first page in small. Files without a picture get a plain sheet with their ending on it.
+private struct Cover: View {
+    let entry: Entry
+    let library: Library
+    let width: CGFloat
+    @State private var picture: UIImage?
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: width > 60 ? 8 : 4) }
+
+    var body: some View {
+        Color(.secondarySystemBackground)
+            .overlay(alignment: .top) { if let picture { Image(uiImage: picture).resizable().scaledToFill() } }
+            .overlay(alignment: .bottomLeading) {
+                if picture == nil {
+                    let ending = (entry.name as NSString).pathExtension.lowercased().prefix(4)
+                    Text(ending.isEmpty ? "file" : String(ending)).font(.system(size: width > 60 ? 28 : 12)).foregroundStyle(.secondary).lineLimit(1).padding(width > 60 ? 10 : 5)
+                }
+            }
+            .frame(width: width, height: width * 4 / 3)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(.separator, lineWidth: 0.5) }
+            .accessibilityHidden(true)
+            .task(id: "\(entry.id) \(library.coverCount)") {
+                let url = library.cover(of: entry.id)
+                picture = await Task.detached { UIImage(contentsOfFile: url.path)?.preparingForDisplay() }.value
+            }
     }
 }

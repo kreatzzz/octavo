@@ -52,9 +52,9 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testHomeAndControls() throws {
-        for name in ["photo.jpg", "book.epub", "slides.pptx", "budget.xlsx", "history.docx", "octavo.pdf"] {
+        for name in ["photo.jpg", "clip.mp4", "bundle.zip", "book.epub", "slides.pptx", "budget.xlsx", "history.docx", "octavo.pdf"] {
             _ = outcome(try open(name))
-            Thread.sleep(forTimeInterval: 1)
+            Thread.sleep(forTimeInterval: 2.5)
             // Leaving the app has to be enough to keep the place: opening the next file ends it.
             XCUIDevice.shared.press(.home)
             Thread.sleep(forTimeInterval: 1)
@@ -67,6 +67,13 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(home.buttons.matching(NSPredicate(format: "label CONTAINS %@", place)).firstMatch.exists, "\(place) is remembered")
         }
         picture("home")
+        home.buttons["Sheets"].tap()
+        let line = { (name: String) in home.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+        XCTAssertTrue(line("octavo.pdf").waitForNonExistence(timeout: 5), "only sheets are left")
+        XCTAssertTrue(line("budget.xlsx").exists)
+        picture("home-sheets")
+        home.buttons["All"].tap()
+        XCTAssertTrue(line("octavo.pdf").waitForExistence(timeout: 5))
         home.buttons["Settings"].tap()
         picture("settings", wait: 1.2)
 

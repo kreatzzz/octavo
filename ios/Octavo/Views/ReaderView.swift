@@ -65,6 +65,12 @@ struct ReaderView: View {
             Button("Keep editing", role: .cancel) {}
         }
         .onChange(of: reader.place) { if let place = reader.place { app.library.setPlace(reader.doc.id, label: place.label, fraction: place.fraction) } }
+        // Once, when a file is first read. A locked file keeps its face to itself.
+        .task(id: reader.ready) {
+            guard reader.ready, !reader.asksPassword, !FileManager.default.fileExists(atPath: app.library.cover(of: reader.doc.id).path) else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            if !Task.isCancelled, let picture = await reader.cover(480) { app.library.setCover(reader.doc.id, picture) }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(reader.failure != nil ? "reader-failed" : reader.ready ? "reader-ready" : "reader-opening")
         .accessibilityAction(named: shown ? "Hide controls" : "Show controls") { reader.controls.toggle() }

@@ -1,5 +1,7 @@
 package io.github.kreatzzz.octavo.reader
 
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.content.Context
 import android.view.View
 import androidx.annotation.OptIn
@@ -52,10 +54,12 @@ import androidx.media3.ui.PlayerView
 import io.github.kreatzzz.octavo.OpenDoc
 import io.github.kreatzzz.octavo.R
 import io.github.kreatzzz.octavo.ui.Tool
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @OptIn(UnstableApi::class)
-class MediaReader(context: Context, doc: OpenDoc) : Reader(doc) {
+class MediaReader(private val context: Context, doc: OpenDoc) : Reader(doc) {
     private val audio = doc.kind == "audio"
     private var playing by mutableStateOf(false)
     private var length by mutableLongStateOf(0)
@@ -85,6 +89,15 @@ class MediaReader(context: Context, doc: OpenDoc) : Reader(doc) {
         player.setMediaItem(MediaItem.fromUri(doc.uri))
         player.prepare()
         player.playWhenReady = true
+    }
+
+    /** A frame from a tenth of the way in. The first one is often black. */
+    override suspend fun cover(width: Int): Bitmap? = if (audio) null else withContext(Dispatchers.IO) {
+        val film = MediaMetadataRetriever()
+        try {
+            film.setDataSource(context, doc.uri)
+            film.getScaledFrameAtTime(length * 100, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, width * 2, width * 2)
+        } catch (_: Exception) { null } finally { film.release() }
     }
 
     override fun close() = player.release()

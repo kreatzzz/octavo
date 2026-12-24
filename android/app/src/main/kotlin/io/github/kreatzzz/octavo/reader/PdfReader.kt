@@ -234,6 +234,8 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
         return bitmap
     }
 
+    override suspend fun cover(width: Int): Bitmap? = withContext(engine) { runCatching { picture(0, width) }.getOrNull() }
+
     internal suspend fun thumbnail(index: Int, width: Int): ImageBitmap? = withContext(engine) { runCatching { picture(index, width).asImageBitmap() }.getOrNull() }
 
     private fun layout(view: Size, density: Float) {

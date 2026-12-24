@@ -85,6 +85,10 @@ class PhotoReader(doc: OpenDoc) : Reader(doc) {
         picture?.let { PrintHelper(activity).apply { scaleMode = PrintHelper.SCALE_MODE_FIT }.printBitmap(doc.name, it) }
     }
 
+    override suspend fun cover(width: Int): Bitmap? = picture?.let {
+        withContext(Dispatchers.Default) { Bitmap.createScaledBitmap(it, width, (it.height.toLong() * width / it.width).toInt().coerceIn(1, width * 3), true) }
+    }
+
     override fun close() {
         regions?.recycle()
         regions = null

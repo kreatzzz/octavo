@@ -3,9 +3,12 @@ package io.github.kreatzzz.octavo
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -40,6 +43,10 @@ class Library(private val context: Context) {
     val formats = Formats(context)
     val entries = mutableStateListOf<Entry>()
     private val index = File(context.filesDir, "library.json")
+    private val covers = File(context.filesDir, "covers").apply { mkdirs() }
+    /** Goes up when a cover is added, so the home screen looks again. */
+    var coverCount by mutableIntStateOf(0)
+        private set
     private val docs = File(context.filesDir, "docs")
 
     init {
@@ -121,6 +128,7 @@ class Library(private val context: Context) {
     fun remove(entry: Entry) {
         entries.removeAll { it.id == entry.id }
         File(docs, entry.id).deleteRecursively()
+        coverOf(entry.id).delete()
         save()
     }
 
@@ -133,6 +141,18 @@ class Library(private val context: Context) {
         val temp = File(index.path + ".new")
         temp.writeText(list.toString())
         temp.renameTo(index)
+    }
+
+    fun coverOf(id: String) = File(covers, "$id.webp")
+
+    /** A small picture of the first page for the home screen. Files opened from inside an archive have no entry and get none. */
+    suspend fun setCover(id: String, picture: Bitmap) {
+        if (entries.none { it.id == id }) return
+        withContext(Dispatchers.IO) {
+            @Suppress("DEPRECATION") val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+            coverOf(id).outputStream().use { picture.compress(format, 85, it) }
+        }
+        coverCount++
     }
 
     /** Keeps the list short and the copies under 1 GB, oldest first out. Kept files stay. */

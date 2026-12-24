@@ -1,6 +1,7 @@
 package io.github.kreatzzz.octavo.reader
 
 import android.app.Activity
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +65,8 @@ abstract class Reader(val doc: OpenDoc) {
     /** Writes the document with its changes into a new file. */
     open suspend fun save(to: File) { doc.file!!.copyTo(to, overwrite = true) }
     open suspend fun print(activity: Activity) {}
+    /** The face of the document for the home screen, about `width` pixels wide. */
+    open suspend fun cover(width: Int): Bitmap? = null
     open fun close() {}
 
     /** Draws the document edge to edge. `padding` is the space the floating controls cover. */

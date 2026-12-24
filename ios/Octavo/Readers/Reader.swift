@@ -77,6 +77,8 @@ class Reader: Identifiable, Hashable {
     /// The document with its changes, as a file to share or save.
     func current() async throws -> URL { doc.file }
     func printing() async -> UIPrintInteractionController? { nil }
+    /// The face of the document for the home screen, about `width` pixels wide.
+    func cover(_ width: CGFloat) async -> UIImage? { nil }
     func close() {}
     /// The document, edge to edge. `insets` is the space the floating controls cover.
     func content(_ insets: EdgeInsets) -> AnyView { AnyView(EmptyView()) }

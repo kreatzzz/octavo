@@ -10,18 +10,26 @@ class Formats(context: Context) {
     private val byExtension = HashMap<String, String>()
     private val byMime = HashMap<String, String>()
     private val names = HashMap<String, String>()
+    private val groupOf = LinkedHashMap<String, String>()
 
     init {
         val table = JSONObject(context.assets.open("formats.json").bufferedReader().readText())
         for (kind in table.keys()) {
             val entry = table.getJSONObject(kind)
             names[kind] = entry.getString("name")
+            groupOf[kind] = entry.getString("group")
             entry.getJSONArray("ext").let { list -> repeat(list.length()) { byExtension.putIfAbsent(list.getString(it), kind) } }
             entry.getJSONArray("mime").let { list -> repeat(list.length()) { byMime.putIfAbsent(list.getString(it), kind) } }
         }
     }
 
     fun nameOf(kind: String) = names[kind] ?: "File"
+
+    /** The heap a kind belongs to on the home screen, such as "Sheets". */
+    fun group(kind: String) = groupOf[kind] ?: OTHER
+
+    /** Every heap, in the order of the table, the leftovers last. */
+    val groups get() = groupOf.values.distinct() - OTHER + OTHER
 
     /** Goes by the file's own first bytes when they are telling, then its name, then what the other app claims. */
     fun detect(name: String, mime: String?, file: File?): String {
@@ -89,6 +97,8 @@ class Formats(context: Context) {
     }
 
     companion object {
+        private const val OTHER = "Other"
+
         fun extension(name: String): String = name.substringAfterLast('.', "").lowercase()
     }
 }

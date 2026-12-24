@@ -3,6 +3,8 @@ package io.github.kreatzzz.octavo.reader
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.util.Base64
@@ -52,6 +54,9 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
     private var printable: CompletableDeferred<Unit>? = null
     private val parts = ByteArrayOutputStream()
     private var web: WebView? = createWebView()
+    /** The height under the top controls in pixels, and the colour behind the page. */
+    private var covered = 0f
+    private var paper = 0
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     private fun createWebView() = WebView(context).apply {
@@ -196,6 +201,21 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
         web?.let { manager.print(doc.name, it.createPrintDocumentAdapter(doc.name), PrintAttributes.Builder().build()) }
     }
 
+    /** What is on screen between the floating controls, starting where the page starts. */
+    override suspend fun cover(width: Int): Bitmap? {
+        val view = web?.takeIf { it.width > 0 && it.height > 0 } ?: return null
+        val edge = 8 * view.resources.displayMetrics.density
+        val scale = width / (view.width - 2 * edge)
+        val height = minOf(view.height - covered, (view.width - 2 * edge) * 1.4f)
+        return Bitmap.createBitmap(width, (height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
+            val canvas = Canvas(it)
+            canvas.drawColor(paper)
+            canvas.scale(scale, scale)
+            canvas.translate(-view.scrollX - edge, -view.scrollY - covered)
+            view.draw(canvas)
+        }
+    }
+
     override fun close() {
         web?.destroy()
         web = null
@@ -212,6 +232,8 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
             .put("ink", colors.onSurface.css()).put("ink2", colors.onSurfaceVariant.css()).put("accent", colors.primary.css())
             .put("top", padding.calculateTopPadding().value).put("bottom", padding.calculateBottomPadding().value)
             .put("textScale", density.fontScale.toDouble())
+        covered = with(density) { padding.calculateTopPadding().toPx() }
+        paper = colors.surface.toArgb()
         val options = JSONObject().put("reflow", settings.reflow).put("textSize", settings.textSize.toDouble())
 
         LaunchedEffect(pageReady, theme.toString()) {

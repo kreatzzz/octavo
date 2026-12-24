@@ -14,6 +14,8 @@ final class WebReader: Reader {
     @ObservationIgnored private var parts = Data()
     @ObservationIgnored private var printable: CheckedContinuation<Void, Never>?
     @ObservationIgnored private var saving: CheckedContinuation<Data, Error>?
+    /// The height under the top controls.
+    @ObservationIgnored private var covered: CGFloat = 0
     private var pageReady = false
 
     init(_ doc: OpenDoc, _ settings: Settings, kind: String? = nil) {
@@ -161,6 +163,16 @@ final class WebReader: Reader {
         return print
     }
 
+    /// What is on screen between the floating controls, starting where the page starts.
+    override func cover(_ width: CGFloat) async -> UIImage? {
+        let space = web.bounds.insetBy(dx: 8, dy: 0)
+        guard space.width > 0, space.height > covered else { return nil }
+        let setup = WKSnapshotConfiguration()
+        setup.rect = CGRect(x: 8, y: covered, width: space.width, height: min(space.height - covered, space.width * 1.4))
+        setup.snapshotWidth = NSNumber(value: width / web.traitCollection.displayScale)
+        return try? await web.takeSnapshot(configuration: setup)
+    }
+
     override func close() {
         web.stopLoading()
         web.configuration.userContentController.removeAllScriptMessageHandlers()
@@ -190,6 +202,7 @@ final class WebReader: Reader {
                 color.resolvedColor(with: traits).getRed(&r, green: &g, blue: &b, alpha: &a)
                 return String(format: "#%02X%02X%02X", Int(r * 255), Int(g * 255), Int(b * 255))
             }
+            reader.covered = insets.top + 8
             let theme: [String: Any] = [
                 "dark": scheme == .dark, "canvas": css(.canvas), "surface": css(.systemBackground), "ink": css(.label),
                 "ink2": scheme == .dark ? "#A1A1A6" : "#6E6E73", "accent": css(.systemBlue), "top": insets.top + 8, "bottom": insets.bottom + 8,

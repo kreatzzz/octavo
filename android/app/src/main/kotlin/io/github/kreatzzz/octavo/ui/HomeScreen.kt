@@ -1,106 +1,260 @@
 package io.github.kreatzzz.octavo.ui
 
+import android.graphics.BitmapFactory
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.WindowInsets
 import io.github.kreatzzz.octavo.Entry
+import io.github.kreatzzz.octavo.Formats
 import io.github.kreatzzz.octavo.Library
 import io.github.kreatzzz.octavo.R
 import io.github.kreatzzz.octavo.Settings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
-/** The contents page: everything opened lately, and where each was left. */
+/** The contents page: what you were reading, then everything opened lately and where each was left. */
 @Composable
 fun HomeScreen(library: Library, settings: Settings, message: String?, onPick: () -> Unit, onOpen: (Entry) -> Unit, onShare: (Entry) -> Unit) {
     var choosing by remember { mutableStateOf(false) }
-    val kept = library.entries.filter { it.kept }
-    val recent = library.entries.filter { !it.kept }
+    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    var group by rememberSaveable { mutableStateOf<String?>(null) }
+    val present = library.entries.mapTo(HashSet()) { library.formats.group(it.kind) }
+    // The last file of a group may have been removed while the group was chosen.
+    val chosen = group?.takeIf { it in present }
+    val narrowed = chosen != null || !query.isNullOrBlank()
+    val shown = library.entries.filter { (chosen == null || library.formats.group(it.kind) == chosen) && it.name.contains(query.orEmpty().trim(), ignoreCase = true) }
+    BackHandler(query != null || chosen != null) { if (query != null) query = null else group = null }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing,
         floatingActionButton = { ExtendedFloatingActionButton(onPick) { Text("Open a file") } },
     ) { inner ->
-        Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
-            LazyColumn(
-                Modifier.widthIn(max = 720.dp).fillMaxSize(),
-                contentPadding = PaddingValues(top = inner.calculateTopPadding() + 12.dp, bottom = inner.calculateBottomPadding() + 112.dp),
+        BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
+            val wide = maxWidth >= 840.dp
+            val latest = if (narrowed) emptyList() else library.entries.take(if (wide) 2 else 1)
+            LazyVerticalGrid(
+                GridCells.Fixed(if (wide) 2 else 1),
+                Modifier.widthIn(max = 1080.dp).fillMaxSize(),
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = inner.calculateTopPadding() + 12.dp, bottom = inner.calculateBottomPadding() + 112.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 0.dp),
             ) {
-                item {
-                    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 28.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                across("title") {
+                    val now = query
+                    if (now != null) FindField(now, { query = it }) { query = null }
+                    else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 28.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Octavo", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.displayMedium)
+                        if (library.entries.size > 1) Tool(R.drawable.search, "Find a file") { query = "" }
                         Tool(R.drawable.settings, "Settings") { choosing = true }
                     }
                 }
-                message?.let { item { Text(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) } }
-                if (library.entries.isEmpty()) item {
-                    Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
-                        Text("Documents, sheets, slides, pictures, books, archives, film and music. Files you open are listed here, with the place you stopped.", style = MaterialTheme.typography.bodyLarge)
-                        Text("Everything stays on this phone. Octavo has no way to go online.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                    }
+                message?.let { across("message") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) } }
+                if (library.entries.isEmpty()) across("welcome") { Welcome() }
+                if (present.size > 1) across("groups") { Groups(library.formats.groups.filter { it in present }, chosen) { group = it } }
+                items(latest, { it.id }) { Latest(it, library, onOpen, onShare, Modifier.animateItem()) }
+                val rest = shown - latest.toSet()
+                if (narrowed && rest.isEmpty()) across("none") { Text("Nothing by that name here.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                for ((name, entries) in sections(rest)) {
+                    across(name) { Section(name) }
+                    items(entries, { it.id }) { Line(it, library, onOpen, onShare, Modifier.animateItem()) }
                 }
-                if (kept.isNotEmpty()) {
-                    item { Section("Kept") }
-                    items(kept, { it.id }) { Line(it, library, onOpen, onShare, Modifier.animateItem()) }
-                    if (recent.isNotEmpty()) item { Section("Recent") }
-                }
-                items(recent, { it.id }) { Line(it, library, onOpen, onShare, Modifier.animateItem()) }
             }
         }
     }
     if (choosing) SettingsSheet(settings) { choosing = false }
 }
 
+private fun LazyGridScope.across(key: String, content: @Composable () -> Unit) = item("across $key", { GridItemSpan(maxLineSpan) }) { content() }
+
+/** Kept files first, the others by when they were last open. */
+private fun sections(entries: List<Entry>): Map<String, List<Entry>> {
+    val today = LocalDate.now()
+    val (kept, recent) = entries.partition { it.kept }
+    return (if (kept.isEmpty()) emptyMap() else mapOf("Kept" to kept)) + recent.groupBy {
+        val days = ChronoUnit.DAYS.between(Instant.ofEpochMilli(it.opened).atZone(ZoneId.systemDefault()).toLocalDate(), today)
+        when {
+            days <= 0 -> "Today"
+            days == 1L -> "Yesterday"
+            days < 7 -> "This week"
+            days < 31 -> "This month"
+            else -> "Earlier"
+        }
+    }
+}
+
 @Composable
 private fun Section(name: String) = Text(
     name,
-    Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp).semantics { heading() },
+    Modifier.padding(start = 16.dp, top = 24.dp, bottom = 6.dp).semantics { heading() },
     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
 )
 
 @Composable
-private fun Line(entry: Entry, library: Library, onOpen: (Entry) -> Unit, onShare: (Entry) -> Unit, modifier: Modifier) {
+private fun Welcome() = Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(20.dp)) {
+    Text("Documents, sheets, slides, pictures, books, archives, film and music.", style = MaterialTheme.typography.headlineMedium)
+    Text("Files you open are listed here, with the place you stopped. Everything stays on this phone. Octavo has no way to go online.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+}
+
+@Composable
+private fun FindField(query: String, onChange: (String) -> Unit, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    TextField(
+        query, onChange,
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 28.dp, bottom = 16.dp).focusRequester(focus),
+        placeholder = { Text("Find a file") }, singleLine = true, shape = CircleShape,
+        trailingIcon = { Tool(R.drawable.close, "Close search", onClick = onClose) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+    )
+}
+
+/** Narrows the list to one kind of file. Only kinds that are there are offered. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Groups(names: List<String>, chosen: String?, onChoose: (String?) -> Unit) =
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
+        for (name in listOf(null) + names) ToggleButton(
+            chosen == name, { onChoose(if (it) name else null) },
+            colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface),
+        ) { Text(name ?: "All") }
+    }
+
+/** The file read last, large, so going on is one tap away. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Latest(entry: Entry, library: Library, onOpen: (Entry) -> Unit, onShare: (Entry) -> Unit, modifier: Modifier) = WithMenu(entry, library, onShare, modifier.padding(horizontal = 8.dp, vertical = 12.dp)) { more ->
+    Surface(Modifier.fillMaxWidth(), RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer) {
+        Row(
+            Modifier.combinedClickable(onClickLabel = "Go on reading", onLongClickLabel = "More for this file", onLongClick = more) { onOpen(entry) }.padding(16.dp),
+            Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
+        ) {
+            Cover(entry, library, 116.dp)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+                Text(entry.name, maxLines = 4, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
+                Text(about(entry, library), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                if (entry.place.isNotEmpty()) Text(entry.place, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"))
+                if (entry.fraction > 0.01f) LinearWavyProgressIndicator({ entry.fraction }, Modifier.fillMaxWidth().clearAndSetSemantics {})
+            }
+        }
+    }
+}
+
+@Composable
+private fun Line(entry: Entry, library: Library, onOpen: (Entry) -> Unit, onShare: (Entry) -> Unit, modifier: Modifier) = WithMenu(entry, library, onShare, modifier) { more ->
+    Row(
+        Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(onLongClickLabel = "More for this file", onLongClick = more) { onOpen(entry) }.padding(horizontal = 16.dp, vertical = 9.dp),
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        Cover(entry, library, 42.dp)
+        Leader(entry.name, entry.place, about(entry, library), Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun WithMenu(entry: Entry, library: Library, onShare: (Entry) -> Unit, modifier: Modifier, content: @Composable (() -> Unit) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val size = if (entry.size > 0) Formatter.formatShortFileSize(context, entry.size) else null
-    val opened = if (System.currentTimeMillis() - entry.opened < DateUtils.MINUTE_IN_MILLIS) "just now" else DateUtils.getRelativeTimeSpanString(entry.opened, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
     Box(modifier) {
-        Leader(
-            entry.name, entry.place, listOfNotNull(library.formats.nameOf(entry.kind), size, opened).joinToString(", "),
-            Modifier.combinedClickable(onLongClickLabel = "More for this file", onLongClick = { menu = true }) { onOpen(entry) }.padding(horizontal = 24.dp, vertical = 13.dp),
-        )
+        content { menu = true }
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem({ Text(if (entry.kept) "Don't keep" else "Keep") }, { menu = false; library.setKept(entry.id, !entry.kept) })
             DropdownMenuItem({ Text("Share") }, { menu = false; onShare(entry) })
             DropdownMenuItem({ Text("Remove from this list") }, { menu = false; library.remove(entry) })
         }
+    }
+}
+
+@Composable
+private fun about(entry: Entry, library: Library): String {
+    val size = if (entry.size > 0) Formatter.formatShortFileSize(LocalContext.current, entry.size) else null
+    val now = System.currentTimeMillis()
+    val opened = if (now - entry.opened < DateUtils.MINUTE_IN_MILLIS) "just now" else DateUtils.getRelativeTimeSpanString(entry.opened, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+    return listOfNotNull(library.formats.nameOf(entry.kind), size, opened).joinToString(", ")
+}
+
+/** The first page in small. Files without a picture get a plain sheet with their ending on it. */
+@Composable
+private fun Cover(entry: Entry, library: Library, width: Dp) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(if (width > 60.dp) 8.dp else 4.dp)
+    val picture by produceState<ImageBitmap?>(null, entry.id, library.coverCount) {
+        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(library.coverOf(entry.id).path)?.asImageBitmap() }
+    }
+    Box(Modifier.size(width, width * 4 / 3).clip(shape).background(colors.secondaryContainer).border(1.dp, colors.outlineVariant.copy(alpha = 0.6f), shape)) {
+        val face = picture
+        if (face != null) Image(face, null, Modifier.fillMaxSize(), Alignment.TopCenter, ContentScale.Crop)
+        else Text(
+            Formats.extension(entry.name).take(4).ifEmpty { "file" }, Modifier.align(Alignment.BottomStart).padding(if (width > 60.dp) 10.dp else 4.dp).clearAndSetSemantics {},
+            color = colors.onSecondaryContainer, maxLines = 1, style = if (width > 60.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.labelSmall,
+        )
     }
 }

@@ -5,9 +5,13 @@ nonisolated struct Formats: Sendable {
     static let shared = Formats()
     private var byExtension: [String: String] = [:]
     private var names: [String: String] = [:]
+    private var groupOf: [String: String] = [:]
+    /// Every heap on the home screen, such as "Sheets", in the order they are offered.
+    static let groups = ["PDF", "Documents", "Sheets", "Slides", "Pictures", "Text", "Books", "Archives", "Film and sound", "Other"]
 
     private struct Row: Decodable {
         let name: String
+        let group: String
         let ext: [String]
     }
 
@@ -16,6 +20,7 @@ nonisolated struct Formats: Sendable {
               let data = try? Data(contentsOf: url), let table = try? JSONDecoder().decode([String: Row].self, from: data) else { return }
         for (kind, row) in table {
             names[kind] = row.name
+            groupOf[kind] = row.group
             for ext in row.ext where byExtension[ext] == nil { byExtension[ext] = kind }
         }
         // Both video and code use .ts. The first bytes settle it.
@@ -23,6 +28,7 @@ nonisolated struct Formats: Sendable {
     }
 
     func name(of kind: String) -> String { names[kind] ?? "File" }
+    func group(of kind: String) -> String { groupOf[kind] ?? "Other" }
 
     func kind(named name: String) -> String? {
         byExtension[(name as NSString).pathExtension.lowercased()] ?? byExtension[name.lowercased()]

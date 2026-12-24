@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Observation
+import UIKit
 
 /// One file someone has opened, and where they stopped.
 nonisolated struct Entry: Codable, Identifiable, Hashable {
@@ -42,10 +43,13 @@ final class Library {
     @ObservationIgnored private let home: URL
     private var index: URL { home.appending(path: "library.json") }
     private var docs: URL { home.appending(path: "docs") }
+    /// Goes up when a cover is added, so the home screen looks again.
+    private(set) var coverCount = 0
 
     init() {
         home = URL.applicationSupportDirectory.appending(path: "Octavo")
         try? FileManager.default.createDirectory(at: home.appending(path: "docs"), withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: home.appending(path: "covers"), withIntermediateDirectories: true)
         // Other people's documents don't belong in a cloud backup.
         var folder = home
         var values = URLResourceValues()
@@ -109,6 +113,15 @@ final class Library {
         try? FileManager.default.contentsOfDirectory(at: docs.appending(path: entry.id), includingPropertiesForKeys: nil).first
     }
 
+    func cover(of id: String) -> URL { home.appending(path: "covers/\(id).jpg") }
+
+    /// A small picture of the first page for the home screen. Files opened from inside an archive have no entry and get none.
+    func setCover(_ id: String, _ picture: UIImage) {
+        guard entry(id) != nil, let data = picture.jpegData(compressionQuality: 0.85) else { return }
+        try? data.write(to: cover(of: id), options: .atomic)
+        coverCount += 1
+    }
+
     func entry(_ id: String) -> Entry? { entries.first { $0.id == id } }
 
     /// A changed file gets a new id. It takes over the old one's place in the list.
@@ -153,6 +166,7 @@ final class Library {
     func remove(_ entry: Entry) {
         entries.removeAll { $0.id == entry.id }
         try? FileManager.default.removeItem(at: docs.appending(path: entry.id))
+        try? FileManager.default.removeItem(at: cover(of: entry.id))
         save()
     }
 

@@ -105,6 +105,13 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
     }
     LaunchedEffect(reader.place) { reader.place?.let { app.library.setPlace(reader.doc.id, it.label, it.fraction) } }
 
+    // Once, when a file is first read. A locked file keeps its face to itself.
+    LaunchedEffect(reader.ready) {
+        if (!reader.ready || reader.asksPassword || app.library.coverOf(reader.doc.id).exists()) return@LaunchedEffect
+        delay(900)
+        runCatching { reader.cover(480) }.getOrNull()?.let { app.library.setCover(reader.doc.id, it) }
+    }
+
     val context = LocalContext.current
     LaunchedEffect(reader.message) {
         reader.message?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }

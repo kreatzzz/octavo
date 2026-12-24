@@ -73,6 +73,12 @@ final class PhotoReader: Reader {
         return about?[kCGImagePropertyPixelWidth] as? Int ?? 0
     }
 
+    override func cover(_ width: CGFloat) async -> UIImage? {
+        if let page = pages?.page(at: 0) { return page.thumbnail(of: CGSize(width: width, height: width * 3), for: .cropBox) }
+        guard let first = image?.images?.first ?? image, first.size.width > 0 else { return nil }
+        return await first.byPreparingThumbnail(ofSize: CGSize(width: width, height: first.size.height * width / first.size.width))
+    }
+
     override func printing() async -> UIPrintInteractionController? {
         let print = UIPrintInteractionController.shared
         print.printingItem = pages?.dataRepresentation() ?? image

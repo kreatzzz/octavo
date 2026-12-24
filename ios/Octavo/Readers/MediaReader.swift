@@ -57,6 +57,16 @@ final class MediaReader: Reader {
         player.seek(to: CMTime(seconds: now, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
+    /// A frame from a tenth of the way in. The first one is often black.
+    override func cover(_ width: CGFloat) async -> UIImage? {
+        guard doc.kind == "video" else { return nil }
+        let film = AVAssetImageGenerator(asset: AVURLAsset(url: doc.file))
+        film.appliesPreferredTrackTransform = true
+        film.maximumSize = CGSize(width: width * 2, height: width * 2)
+        guard let frame = try? await film.image(at: CMTime(seconds: length / 10, preferredTimescale: 600)).image else { return nil }
+        return UIImage(cgImage: frame)
+    }
+
     override func close() {
         if let clock { player.removeTimeObserver(clock) }
         clock = nil

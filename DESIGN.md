@@ -116,7 +116,14 @@ Android uses Google Sans Flex and iOS uses SF Pro, both at regular weight for ne
 
 ## Layout
 
-**Home is a contents page.** The recents are set like the contents of a book: the name at the left, the place you stopped at the right, a row of leader dots between them. Under the name, one quiet line says what it is and where it came from. Favourites come first, under "Kept". There are no cards, thumbnails, tabs or file-type icons.
+**Home is a contents page with a bookmark in it.** From the top:
+
+1. **The name**, large, with find and settings beside it.
+2. **Kinds.** One row of words, such as All, PDF, Sheets, Books. Only kinds that are there are offered, and the row is left out when there is just one.
+3. **The file read last**, large: its first page, name, place, and how far along it is. One tap goes on reading. Two of them on wide screens.
+4. **Everything else**, set like the contents of a book: a small first page, the name, a row of leader dots, and the place you stopped. Under the name, one quiet line says what it is. Kept files come first, the rest is grouped by when it was last open: Today, Yesterday, This week, This month, Earlier.
+
+The covers are the document's own first page, made on the device the first time it is read. A locked file never gets one. Files without a picture get a plain sheet with their ending on it, not an icon.
 
 **The reader is only the document.** Three things float over it:
 
@@ -126,7 +133,7 @@ Android uses Google Sans Flex and iOS uses SF Pro, both at regular weight for ne
 
 One tap on the document hides all three; another brings them back. They come back by themselves when you reach the end.
 
-On screens 840 wide or more, contents open as a side panel beside the document instead of a sheet over it, and home sets its entries in a column no wider than 720.
+On screens 840 wide or more, contents open as a side panel beside the document instead of a sheet over it, and home sets its entries in two columns, no wider than 1080 together.
 
 ## Elevation & Depth
 
@@ -160,7 +167,7 @@ Plain verbs, short sentences, sentence case. Say what happened and what can be d
 - Do let the document reach every edge of the screen.
 - Do hide what a file can't do instead of greying it out.
 - Do use the platform's own sheet, menu, share and print screens.
-- Don't add tiles, badges, avatars, status dots, hero circles, or icons beside text that already says it.
+- Don't add badges, avatars, status dots, hero circles, file-type icons, or icons beside text that already says it. A document's own first page is the only picture on home.
 - Don't make text bold to make it important. Make it larger, or make the rest quieter.
 - Don't put a banner, tip or question between someone and their file.
 - Don't change the original file. Edits save a copy unless the person chooses to replace it.
