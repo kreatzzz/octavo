@@ -64,7 +64,7 @@ jobs:
           name: android-screens-${{ matrix.part }}
           path: screens
           retention-days: 14
-  # An installed app finds, downloads and installs a newer one, and refuses what it should.
+  # An installed app finds, downloads and installs a newer one, and refuses what it should. Then it becomes the app that opens files.
   updates:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -95,7 +95,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 android/ci/update.py updates
+          script: python3 android/ci/update.py updates && python3 android/ci/defaults.py updates/new.apk updates/other.apk
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: android-screens-updates, path: screens, retention-days: 14 }

@@ -235,6 +235,15 @@ class Settings(context: Context) {
     var updates by mutableStateOf(store.getBoolean("updates", true))
         private set
 
+    /** Home says once that files can open with Octavo. It stays until answered, or until Octavo is started again. */
+    var offersDefaults by mutableStateOf(!store.getBoolean("offeredDefaults", false))
+        private set
+
+    fun defaultsOffered(answered: Boolean = false) {
+        if (answered) offersDefaults = false
+        store.edit().putBoolean("offeredDefaults", true).apply()
+    }
+
     fun chooseUpdates(value: Boolean) { updates = value; store.edit().putBoolean("updates", value).apply() }
     fun chooseAppearance(value: String) { appearance = value; store.edit().putString("appearance", value).apply() }
     fun chooseWallpaperColors(value: Boolean) { wallpaperColors = value; store.edit().putBoolean("wallpaperColors", value).apply() }

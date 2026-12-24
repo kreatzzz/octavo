@@ -8,7 +8,10 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
-        applicationId = "io.github.kreatzzz.octavo"
+        // The test of what opens which file needs a second app that opens the same ones.
+        val other = providers.gradleProperty("octavo.other").isPresent
+        applicationId = if (other) "io.github.kreatzzz.other" else "io.github.kreatzzz.octavo"
+        manifestPlaceholders["label"] = if (other) "Other Reader" else "@string/app_name"
         minSdk = 28
         targetSdk = 37
         // The update tests build an older and a newer Octavo from the same code.

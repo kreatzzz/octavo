@@ -71,6 +71,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.kreatzzz.octavo.Defaults
 import io.github.kreatzzz.octavo.Entry
 import io.github.kreatzzz.octavo.Formats
 import io.github.kreatzzz.octavo.Library
@@ -89,6 +90,8 @@ class Home {
     var query by mutableStateOf<String?>(null)
     var group by mutableStateOf<String?>(null)
     val grid = LazyGridState()
+    /** The sheet about which files open with Octavo is up. */
+    var defaults by mutableStateOf(false)
 
     /** Back to the file read last, unless someone is looking through the list. */
     fun showTop() { if (group == null && query == null) grid.requestScrollToItem(0) }
@@ -96,7 +99,7 @@ class Home {
 
 /** The contents page: what you were reading, then everything opened lately and where each was left. */
 @Composable
-fun HomeScreen(library: Library, all: List<Entry>, home: Home, settings: Settings, updater: Updater, message: String?, onPick: () -> Unit, onOpen: (Entry) -> Unit, onShare: (Entry) -> Unit) {
+fun HomeScreen(library: Library, all: List<Entry>, home: Home, settings: Settings, updater: Updater, defaults: Defaults, message: String?, onPick: () -> Unit, onOpen: (Entry) -> Unit, onShare: (Entry) -> Unit) {
     var choosing by remember { mutableStateOf(false) }
     val query = home.query
     val group = home.group
@@ -144,6 +147,10 @@ fun HomeScreen(library: Library, all: List<Entry>, home: Home, settings: Setting
                 message?.let { across("message") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) } }
                 // What was asked for in the settings is answered there.
                 if (updater.step !in listOf(Step.Quiet, Step.Checking, Step.Newest)) across("update") { UpdateLine(updater, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                else if (settings.offersDefaults && all.isNotEmpty() && !narrowed) across("defaults") {
+                    LaunchedEffect(Unit) { settings.defaultsOffered() }
+                    DefaultsLine({ settings.defaultsOffered(true); home.defaults = true }) { settings.defaultsOffered(true) }
+                }
                 if (all.isEmpty()) across("welcome") { Welcome() }
                 if (present.size > 1) across("groups") { Groups(library.formats.groups.filter { it in present }, chosen) { home.group = it } }
                 items(latest, { it.id }) { Latest(it, library, onOpen, onShare, moving()) }
@@ -156,7 +163,8 @@ fun HomeScreen(library: Library, all: List<Entry>, home: Home, settings: Setting
             }
         }
     }
-    if (choosing) SettingsSheet(settings, updater) { choosing = false }
+    if (choosing) SettingsSheet(settings, updater, { choosing = false; home.defaults = true }) { choosing = false }
+    if (home.defaults) DefaultsSheet(defaults) { home.defaults = false }
 }
 
 private fun LazyGridScope.across(key: String, content: @Composable () -> Unit) = item("across $key", { GridItemSpan(maxLineSpan) }) { Box(moving()) { content() } }

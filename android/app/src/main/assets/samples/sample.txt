@@ -1,0 +1,1 @@
+This is a small file from Octavo. It only asks which app should open files of this kind.

@@ -73,6 +73,7 @@ spacing:
   lg: 24px
   xl: 40px
 motion:
+  # The apps use the platforms' own springs. These are for the shared renderers.
   enter:
     duration: 220ms
     timingFunction: cubic-bezier(0.32, 0.72, 0, 1)
@@ -147,7 +148,36 @@ Floating controls are capsules. Pages have square corners because they are paper
 
 ## Motion & Micro-interaction
 
-Android uses the Expressive motion scheme's springs. iOS uses the system's glass morphing and default springs. In the shared renderers one curve, `cubic-bezier(0.32, 0.72, 0, 1)`, covers the few transitions there are. Showing and hiding the controls is the only motion while reading. Reduced motion keeps fades and drops movement.
+Motion explains where something came from, or answers a finger. Nothing moves to decorate, and nothing keeps moving on a page that is being read. Each platform moves in its own way; none of it is shared.
+
+**The one large movement** is between home and a document. A cover and its document are the same thing in two sizes, so the cover grows into the page and goes back to where it was. The back gesture pulls the document along with the finger and can be let go at any point. Home doesn't change its order until it is out of sight. A file without a cover on screen, such as one from another app, simply appears.
+
+**Android**, Material 3 Expressive:
+
+- Springs come from the theme's motion scheme: spatial for position, size and shape, effects for colour and opacity. No durations of our own. The way between two screens is laid out evenly from 0 to 1, and the default spatial spring, or the finger, runs along it.
+- The bar at the bottom is one bar that changes what it holds (dock, search, editing tools, selected text). It settles to its new size while the contents cross-fade.
+- Buttons, toggles and icon buttons tighten when pressed or chosen. Kinds and appearance are toggle buttons that change shape.
+- Lists, pages, photos and sheets stretch at their ends. Zooming and scrolling inside a document has no bounce of its own.
+- Haptics: touch and hold, a switch turned on or off, a file saved.
+
+**iPhone and iPad**, Liquid Glass:
+
+- The system's zoom transition, pushes, sheets, menus and scroll edges, untouched.
+- Glass changes shape instead of being replaced: the arrows bud off from the search field, tool options morph from one to the next, and glass that is new materialises.
+- `.smooth` for everything the app animates itself. No durations of our own, and no bounce that a finger didn't cause.
+- Feedback: choosing a kind, a file saved.
+
+**Waiting**, on both:
+
+1. Nothing for 300 ms, so quick files open without a flash.
+2. Then one sign, in the middle, that stays there and never changes into another. Android shows how much has arrived as a wavy circle when that is known, and the loading indicator otherwise. iPhone shows the system's spinner.
+3. After five seconds, one line below it says that this is a big file. It moves nothing.
+
+A document with pages shows its first page from last time where the real one will be, and the two cross-fade. What lies behind has the document's own colour from the first frame, so nothing flashes white in the dark. Progress that isn't moving, such as how far a book has been read, is a plain still line, never a wave.
+
+**Less motion.** With animations removed on Android everything is simply there. With Reduce Motion on iPhone the zoom becomes the system's cross-fade and lists change in place. Reduce Transparency is the system's to handle, because all glass is the system's.
+
+In the shared renderers one curve, `cubic-bezier(0.32, 0.72, 0, 1)`, covers the few transitions there are.
 
 ## Voice & Content Strategy
 
@@ -162,7 +192,7 @@ Plain verbs, short sentences, sentence case. Say what happened and what can be d
 - **Contents sheet.** Headings, bookmarks, sheets, slides, chapters or files inside an archive, all in the same indented text list. The entry being read is in accent.
 - **Details.** Label and value rows, then what Octavo can and can't show for this format, then actions in accent text.
 - **Can't open.** Never a dead end: what the file seems to be, its size, then "View as text", "View bytes", "Share".
-- **Waiting.** Nothing for the first 300 ms, then the platform's own indicator (the shape-morphing loading indicator on Android) with no words unless it takes over five seconds.
+- **Waiting.** One sign after 300 ms, described under Motion. No words unless it takes over five seconds.
 
 ## Do's and Don'ts
 

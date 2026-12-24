@@ -73,7 +73,7 @@ fun Sheet(onClose: () -> Unit, tall: Boolean = false, content: @Composable () ->
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsSheet(settings: Settings, updater: Updater, onClose: () -> Unit) = Sheet(onClose) {
+fun SettingsSheet(settings: Settings, updater: Updater, onDefaults: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
     val context = LocalContext.current
     var licences by remember { mutableStateOf(false) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(20.dp)) {
@@ -96,6 +96,7 @@ fun SettingsSheet(settings: Settings, updater: Updater, onClose: () -> Unit) = S
         }
         if (Build.VERSION.SDK_INT >= 31) Choice("Colours from the wallpaper", settings.wallpaperColors, settings::chooseWallpaperColors)
         Choice("Dark pages in the dark", settings.darkPages, settings::chooseDarkPages, "Turns PDF paper dark when the phone is dark.")
+        Text("Open files with Octavo", Modifier.fillMaxWidth().clickable(onClick = onDefaults).padding(vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
         if (Updater.ON) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Choice("Look for updates", settings.updates, settings::chooseUpdates, "Once a day, at GitHub. Nothing about you or your files is sent, and Octavo uses the internet for nothing else.")
             if (updater.step != Step.Checking && updater.step !is Step.Loading) Text("Check for updates", Modifier.clickable { updater.check(asked = true) }.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)

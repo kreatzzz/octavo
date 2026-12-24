@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity(), Octavo {
     /** Closed, but still on their way off the screen. */
     private val leaving = mutableListOf<Reader>()
     private val home = Home()
+    private val defaults by lazy { Defaults(applicationContext) }
     /** The list as it was when a file was picked from it. It stays like that until it is out of sight. */
     private var held by mutableStateOf<List<Entry>?>(null)
     /** The file being fetched. */
@@ -97,7 +98,7 @@ class MainActivity : ComponentActivity(), Octavo {
                     if (reader != null) ReaderScreen(reader, this@MainActivity)
                     else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                         // Coming from another app, the file is next. Home would only flash by.
-                        if (!visiting || wait == null && readers.isEmpty()) HomeScreen(library, held ?: library.entries, home, settings, updater, message, { pick.launch(Unit) }, ::reopen, ::shareEntry)
+                        if (!visiting || wait == null && readers.isEmpty()) HomeScreen(library, held ?: library.entries, home, settings, updater, defaults, message, { pick.launch(Unit) }, ::reopen, ::shareEntry)
                         BackHandler(wait != null) { wait?.job?.cancel() }
                         Waiting(wait != null, Modifier.align(Alignment.Center), wait?.amount?.let { { it } })
                     }
@@ -114,6 +115,10 @@ class MainActivity : ComponentActivity(), Octavo {
     }
 
     private fun receive(intent: Intent) {
+        if (defaults.isSample(intent.data)) {
+            home.defaults = true
+            return
+        }
         val stream = Intent.EXTRA_STREAM
         val uris = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)

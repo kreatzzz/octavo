@@ -1,5 +1,6 @@
 <paths>
     <files-path name="docs" path="docs/" />
     <cache-path name="inside" path="inside/" />
+    <cache-path name="samples" path="samples/" />
     <cache-path name="share" path="share/" />
 </paths>
