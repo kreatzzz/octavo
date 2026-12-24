@@ -106,3 +106,16 @@ This covers PDF, Word, Excel, PowerPoint, OpenDocument, RTF, Markdown, web pages
 - **Android:** Octavo is offered under "Open with" and "Share" for every kind of file, also when the other app gives no type or a wrong one. Several files shared at once go into the list on the home page. Shared text opens as a small text file.
 - **iPhone and iPad:** "Open in Octavo" in the share sheet, and tapping a file in the Files app.
 - Octavo has no web address or `octavo://` links of its own, because it has no accounts and nothing online to point to.
+
+## Open files with Octavo
+
+No app can make itself the default for files, on either system. You choose it, one type at a time, and Octavo shows the way under Settings, Open files with Octavo.
+
+**Android.** The list there says what opens each kind now: PDF, Word, Excel, PowerPoint, pictures, text, e-books, archives, sound and video. Tap one, and Android asks. Pick Octavo, then "Always". From then on such files go straight to Octavo from any app. If another app already opens them, Octavo names it and opens its page in the settings, where "Clear default preferences" makes Android ask again.
+
+- Android remembers each type on its own, so docx and doc are two choices, and pictures are five. The list says which are still open.
+- To see which app opens these types, Octavo asks Android about them and about nothing else on your phone.
+- Android may ask again after you install another app that opens the same files.
+- An app that sends a file under the wrong type, or shows files itself, goes its own way. Phone makers also change the question, so it may look different on yours. This was tested on an emulator with Android 16 only.
+
+**iPhone and iPad.** In the Files app, touch and hold a file, tap Get Info, and choose Octavo next to Always Open With. iOS doesn't let an app do this for you, or see what you chose. It applies to files opened in the Files app.
