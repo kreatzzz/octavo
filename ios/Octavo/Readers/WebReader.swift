@@ -18,6 +18,12 @@ final class WebReader: Reader {
     @ObservationIgnored private var covered: CGFloat = 0
     private var pageReady = false
 
+    private var paper: Bool { ["word", "odt", "rtf", "slides", "odp", "comic"].contains(kind) }
+    override var margin: CGFloat? { paper ? 8 : nil }
+    override var backdrop: UIColor {
+        kind == "comic" ? UIColor { $0.userInterfaceStyle == .dark ? .black : UIColor.canvas.resolvedColor(with: $0) } : paper || kind == "image" ? .canvas : .systemBackground
+    }
+
     init(_ doc: OpenDoc, _ settings: Settings, kind: String? = nil) {
         self.settings = settings
         self.kind = kind ?? doc.kind

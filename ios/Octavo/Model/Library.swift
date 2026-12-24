@@ -46,7 +46,11 @@ final class Library {
     /// Goes up when a cover is added, so the home screen looks again.
     private(set) var coverCount = 0
 
+    /// Covers seen lately, so home and a document that is still loading can show them at once.
+    @ObservationIgnored private let faces = NSCache<NSString, UIImage>()
+
     init() {
+        faces.countLimit = 24
         home = URL.applicationSupportDirectory.appending(path: "Octavo")
         try? FileManager.default.createDirectory(at: home.appending(path: "docs"), withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: home.appending(path: "covers"), withIntermediateDirectories: true)
@@ -115,10 +119,22 @@ final class Library {
 
     func cover(of id: String) -> URL { home.appending(path: "covers/\(id).jpg") }
 
+    /// The first page from last time, if it was seen lately.
+    func face(of id: String) -> UIImage? { faces.object(forKey: id as NSString) }
+
+    func readFace(of id: String) async -> UIImage? {
+        if let face = face(of: id) { return face }
+        let path = cover(of: id).path
+        let face = await Task.detached { UIImage(contentsOfFile: path)?.preparingForDisplay() }.value
+        if let face { faces.setObject(face, forKey: id as NSString) }
+        return face
+    }
+
     /// A small picture of the first page for the home screen. Files opened from inside an archive have no entry and get none.
     func setCover(_ id: String, _ picture: UIImage) {
         guard entry(id) != nil, let data = picture.jpegData(compressionQuality: 0.85) else { return }
         try? data.write(to: cover(of: id), options: .atomic)
+        faces.removeObject(forKey: id as NSString)
         coverCount += 1
     }
 
@@ -167,6 +183,7 @@ final class Library {
         entries.removeAll { $0.id == entry.id }
         try? FileManager.default.removeItem(at: docs.appending(path: entry.id))
         try? FileManager.default.removeItem(at: cover(of: entry.id))
+        faces.removeObject(forKey: entry.id as NSString)
         save()
     }
 

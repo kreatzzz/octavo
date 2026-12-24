@@ -34,6 +34,12 @@ final class PdfReader: Reader {
         var text: String
     }
 
+    /// PDFKit doesn't say when it has drawn a page. It takes about this long after going to it.
+    private var drawn = false
+    override var shown: Bool { drawn }
+    override var margin: CGFloat? { 0 }
+    override var backdrop: UIColor { .canvas }
+
     init(_ doc: OpenDoc, _ settings: Settings) {
         super.init(doc)
         hand.reader = self
@@ -91,7 +97,7 @@ final class PdfReader: Reader {
         ready = true
         let start = min(document.pageCount - 1, Int((doc.fraction * Double(document.pageCount)).rounded()))
         // The view has no size until it is on screen.
-        Task { try? await Task.sleep(for: .milliseconds(120)); go(toIndex: start); moved() }
+        Task { try? await Task.sleep(for: .milliseconds(120)); go(toIndex: start); moved(); try? await Task.sleep(for: .milliseconds(120)); drawn = true }
         moved()
     }
 

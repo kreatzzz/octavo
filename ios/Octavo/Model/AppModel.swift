@@ -11,13 +11,55 @@ final class AppModel {
     var message: String?
     @ObservationIgnored private var exporter: Exporter?
 
-    func open(_ url: URL) { bring { try await self.library.open(url) } }
-    func reopen(_ entry: Entry) { bring { try await self.library.reopen(entry) } }
+    /// The list as it was when a file was picked from it. It stays like that until it is out of sight.
+    private(set) var held: [Entry]?
+    /// A file is being fetched.
+    private(set) var fetching = false
+    /// Goes up when something is saved.
+    private(set) var saves = 0
+    /// Someone swiped away a document with changes. It is back, and should ask about them.
+    var unsaved: Reader?
+    @ObservationIgnored private var fetch: Task<Void, Never>?
 
-    private func bring(_ find: @escaping () async throws -> OpenDoc) {
+    /// A file from another app is simply there. One picked at home comes in the usual way.
+    func open(_ url: URL, fromOutside: Bool = false) {
+        held = nil
+        bring { doc in
+            var way = Transaction()
+            way.disablesAnimations = fromOutside && self.path.isEmpty
+            withTransaction(way) { self.push(doc) }
+        } from: { try await self.library.open(url) }
+    }
+
+    func reopen(_ entry: Entry) {
+        held = library.entries
+        bring { doc in
+            let reader = Reader.make(doc, self)
+            reader.fromCover = true
+            self.path.append(reader)
+        } from: { try await self.library.reopen(entry) }
+    }
+
+    /// Another tap drops the file asked for before.
+    private func bring(_ show: @escaping (OpenDoc) -> Void, from find: @escaping () async throws -> OpenDoc) {
         message = nil
-        Task {
-            do { push(try await find()) } catch { message = error.localizedDescription }
+        fetch?.cancel()
+        fetching = true
+        fetch = Task {
+            do {
+                let doc = try await find()
+                if Task.isCancelled { return }
+                fetching = false
+                show(doc)
+                // Once the document covers it, the list can put that file on top, where its cover waits for the way back.
+                try await Task.sleep(for: .milliseconds(800))
+                held = nil
+            } catch {
+                if Task.isCancelled { return }
+                fetching = false
+                held = nil
+                message = error.localizedDescription
+            }
         }
     }
 
@@ -25,12 +67,27 @@ final class AppModel {
     func view(_ doc: OpenDoc, as kind: String) { path.append(WebReader(doc, settings, kind: kind)) }
 
     func popped(from old: [Reader], to new: [Reader]) {
-        for reader in old where !new.contains(reader) { reader.close() }
+        let gone = old.filter { !new.contains($0) }
+        // The back button is hidden while there are changes, but a swipe might still get here.
+        if let reader = gone.last, reader.dirty {
+            unsaved = reader
+            path = old
+            return
+        }
         library.save()
+        gone.forEach { $0.rest() }
+        Task {
+            // It keeps its looks until it is off the screen.
+            try? await Task.sleep(for: .seconds(1))
+            gone.forEach { $0.close() }
+        }
     }
 
     /// Unsaved changes are gone after this, by the person's own choice.
-    func leave(_ reader: Reader) { path.removeAll { $0 == reader } }
+    func leave(_ reader: Reader) {
+        reader.dirty = false
+        path.removeAll { $0 == reader }
+    }
 
     // The system's own screens
 
@@ -77,6 +134,7 @@ final class AppModel {
         attempt {
             let changed = reader.dirty
             let exporter = Exporter { [weak self] url in
+                self?.saves += 1
                 if changed, let self { self.carryOn(reader, from: url) }
             }
             self.exporter = exporter
@@ -98,6 +156,7 @@ final class AppModel {
                 do { try Data(contentsOf: edited).write(to: target, options: .atomic) } catch { failure = error }
             }
             if let problem = failure ?? trouble { throw problem }
+            self.saves += 1
             self.carryOn(reader, from: original)
         }
     }
@@ -110,6 +169,7 @@ final class AppModel {
                 library.setPlace(doc.id, label: place.label, fraction: place.fraction)
                 doc.fraction = place.fraction
             }
+            reader.dirty = false
             if let at = path.firstIndex(of: reader) { path[at] = Reader.make(doc, self) }
         }
     }

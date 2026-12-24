@@ -67,6 +67,11 @@ final class MediaReader: Reader {
         return UIImage(cgImage: frame)
     }
 
+    override func rest() {
+        player.pause()
+        playing = false
+    }
+
     override func close() {
         if let clock { player.removeTimeObserver(clock) }
         clock = nil

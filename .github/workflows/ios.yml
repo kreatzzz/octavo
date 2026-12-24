@@ -8,6 +8,9 @@ on:
       intel:
         description: Use Intel Macs with iOS 26.2. Slower, but often free when the others are not.
         type: boolean
+      motion:
+        description: Only record how the app moves.
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -22,7 +25,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
       - uses: astral-sh/setup-uv@v7
-      - run: uv run -q make.py
+      - run: uv run -q make.py ${{ inputs.motion && '&& uv run -q long.py' || '' }}
         working-directory: fixtures
       - run: bun install --frozen-lockfile && bun run build
         working-directory: renderers
@@ -42,11 +45,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { part: files, device: iPhone 17 Pro, tests: testEveryFile }
-          - { part: everyday, device: iPhone 17 Pro, tests: testChangesText testChangesWordAndSheet testChangesSlides testSharesSavesAndPrints testLinks }
-          - { part: looks, device: iPhone 17 Pro, tests: testHomeAndControls testDark testLargeText testUnlocks }
-          - { part: ipad, device: iPad Pro 11-inch (M5), tests: testHomeAndControls testDark }
+        include: >-
+          ${{ fromJSON(inputs.motion && '[
+          { "part": "motion", "device": "iPhone 17 Pro", "tests": "testMotion" },
+          { "part": "motion-ipad", "device": "iPad Pro 11-inch (M5)", "tests": "testMotion" }
+          ]' || '[
+          { "part": "files", "device": "iPhone 17 Pro", "tests": "testEveryFile" },
+          { "part": "everyday", "device": "iPhone 17 Pro", "tests": "testChangesText testChangesWordAndSheet testChangesSlides testSharesSavesAndPrints testLinks" },
+          { "part": "looks", "device": "iPhone 17 Pro", "tests": "testHomeAndControls testDark testLargeText testUnlocks" },
+          { "part": "ipad", "device": "iPad Pro 11-inch (M5)", "tests": "testHomeAndControls testDark" }
+          ]') }}
     env:
       SYSTEM: ${{ inputs.intel && '26.2' || '26.5' }}
       DEVICE: platform=iOS Simulator,name=${{ matrix.device }},OS=${{ inputs.intel && '26.2' || '26.5' }}
@@ -89,6 +97,11 @@ jobs:
               $(printf -- '-only-testing:OctavoUITests/ScreenshotTests/%s ' ${{ matrix.tests }}) \
               2>&1 | tee test.log | grep -E "error:|Test Case|failed|TEST"
           }
+          if ${{ inputs.motion || false }}; then
+            date +%s > "$GITHUB_WORKSPACE/screens/started.txt"
+            xcrun simctl io booted recordVideo --codec h264 --force "$GITHUB_WORKSPACE/screens/motion.mov" & film=$!
+            trap 'kill -INT $film; wait $film' EXIT
+          fi
           # On a slow Mac the test runner itself can fail to start. Only then is a second try fair.
           run || { grep -q "failed to initialize for UI testing" test.log && run; }
       - uses: actions/upload-artifact@v7

@@ -64,6 +64,15 @@ class Reader: Identifiable, Hashable {
         else { message = "This link leads to another file or app, so Octavo can’t follow it." }
     }
 
+    /// It was opened from its cover at home, so it grows out of it and shrinks back into it.
+    @ObservationIgnored var fromCover = false
+    /// Something can be seen. Until then the first page from last time stands in for it.
+    var shown: Bool { ready }
+    /// What lies behind the document, so nothing changes colour when it arrives.
+    var backdrop: UIColor { .systemBackground }
+    /// How far the first page sits from the sides, for documents with pages that fill the width.
+    var margin: CGFloat? { nil }
+
     init(_ doc: OpenDoc) { self.doc = doc }
 
     /// The entry of the contents being read, when that can be known.
@@ -87,6 +96,8 @@ class Reader: Identifiable, Hashable {
     func printing() async -> UIPrintInteractionController? { nil }
     /// The face of the document for the home screen, about `width` pixels wide.
     func cover(_ width: CGFloat) async -> UIImage? { nil }
+    /// On its way out. Nothing may go on by itself, but it still has to look the same.
+    func rest() {}
     func close() {}
     /// The document, edge to edge. `insets` is the space the floating controls cover.
     func content(_ insets: EdgeInsets) -> AnyView { AnyView(EmptyView()) }

@@ -7,6 +7,7 @@ import UIKit
 /// Pictures, all decoded by the system: JPEG to JPEG XL, Photoshop and camera RAW included.
 @Observable
 final class PhotoReader: Reader {
+    override var backdrop: UIColor { .canvas }
     private var image: UIImage?
     /// A TIFF can hold many pages. Those are shown as a document.
     private var pages: PDFDocument?

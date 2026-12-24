@@ -266,6 +266,84 @@ final class ScreenshotTests: XCTestCase {
         picture("link-pdf-jumped")
     }
 
+    /// Notes when something happens, to find it again in the recording CI makes meanwhile.
+    private func mark(_ what: String) {
+        guard let file = screens?.appending(path: "marks.txt") else { return }
+        let line = Data("\(Date().timeIntervalSince1970) \(what)\n".utf8)
+        if let handle = try? FileHandle(forWritingTo: file) { _ = try? handle.seekToEnd(); try? handle.write(contentsOf: line); try? handle.close() } else { try? line.write(to: file) }
+    }
+
+    /// Goes from home into documents and back in every way there is. CI records it.
+    func testMotion() throws {
+        for name in ["photo.jpg", "long.docx", "history.docx", "octavo.pdf"] {
+            _ = outcome(try open(name))
+            Thread.sleep(forTimeInterval: 2.5)
+            XCUIDevice.shared.press(.home)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        for look in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-appearance", look]
+            app.launch()
+            let home = app.buttons["Open a file"]
+            XCTAssertTrue(home.waitForExistence(timeout: 30))
+            func enter(_ name: String) {
+                Thread.sleep(forTimeInterval: 1.5)
+                mark("\(look) open \(name)")
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch.tap()
+                XCTAssertEqual(outcome(app), "reader-ready", name)
+                Thread.sleep(forTimeInterval: 1.5)
+            }
+            func leave(_ how: String, _ way: () -> Void) {
+                mark("\(look) \(how)")
+                way()
+                XCTAssertTrue(home.waitForExistence(timeout: 8), "\(how) goes home")
+            }
+            let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+            enter("octavo.pdf")
+            leave("back button") { app.navigationBars.buttons.firstMatch.tap() }
+            enter("history.docx")
+            leave("back swipe") { edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.3) }
+            if look == "dark" { continue }
+            enter("photo.jpg")
+            leave("back button") { app.navigationBars.buttons.firstMatch.tap() }
+            enter("long.docx")
+            leave("back button") { app.navigationBars.buttons.firstMatch.tap() }
+            enter("octavo.pdf")
+            for _ in 1...2 {
+                mark("controls")
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+                Thread.sleep(forTimeInterval: 1.5)
+            }
+            mark("search")
+            app.buttons["Search"].firstMatch.tap()
+            type("octavo", in: app)
+            Thread.sleep(forTimeInterval: 1.5)
+            mark("search closes")
+            app.buttons["Close search"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            mark("edit")
+            app.buttons["Edit"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            app.buttons["Draw"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            // With changes, or a pen in hand, no swipe may take the document away.
+            for (name, to) in [("down", CGVector(dx: 0.5, dy: 0.8)), ("right", CGVector(dx: 0.95, dy: 0.4))] {
+                mark("draw \(name)")
+                app.coordinate(withNormalizedOffset: CGVector(dx: name == "down" ? 0.5 : 0.1, dy: 0.35)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to))
+                Thread.sleep(forTimeInterval: 1.5)
+                picture("motion-drew-\(name)")
+                XCTAssertTrue(app.buttons["Done"].firstMatch.exists && !home.isHittable, "drawing \(name) doesn't close the document")
+            }
+            mark("swipe with changes")
+            edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+            Thread.sleep(forTimeInterval: 2)
+            picture("motion-swipe-with-changes")
+            XCTAssertTrue(app.buttons["Done"].firstMatch.exists || app.buttons["Save a copy"].firstMatch.exists, "changes stay")
+        }
+        mark("end")
+    }
+
     func testUnlocks() throws {
         for name in ["locked.pdf", "locked.docx", "locked-2007.pptx"] {
             let app = try open(name)

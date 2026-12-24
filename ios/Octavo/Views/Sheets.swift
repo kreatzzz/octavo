@@ -187,25 +187,28 @@ struct PdfTools: ToolbarContent {
 /// What goes with the picked tool: its colours, or what to do next. Also shows a note that was tapped while reading.
 struct PdfOptions: View {
     @Bindable var reader: PdfReader
+    @Namespace private var glass
     private let inks: [(String, UIColor)] = [("Black", UIColor(white: 0.11, alpha: 1)), ("Blue", UIColor(red: 0.04, green: 0.36, blue: 0.83, alpha: 1)), ("Red", UIColor(red: 0.84, green: 0, blue: 0.08, alpha: 1)), ("Green", UIColor(red: 0.12, green: 0.56, blue: 0.24, alpha: 1))]
     private let markers: [(String, UIColor)] = [("Yellow", UIColor(red: 1, green: 0.88, blue: 0.3, alpha: 1)), ("Green", UIColor(red: 0.66, green: 0.94, blue: 0.63, alpha: 1)), ("Blue", UIColor(red: 0.65, green: 0.85, blue: 1, alpha: 1)), ("Pink", UIColor(red: 1, green: 0.72, blue: 0.86, alpha: 1))]
 
     var body: some View {
-        Group {
+        // One piece of glass that changes its shape from tool to tool.
+        GlassEffectContainer {
             switch reader.tool {
             case .highlight: swatches(markers, $reader.marker)
             case .draw: swatches(inks, $reader.ink)
             case .note: hint("Tap where the note should go")
-            case .sign: HStack { Text("Tap where to sign"); Button("Draw again") { reader.signing = true }.tint(.accentColor) }.font(.subheadline).padding(.horizontal, 18).frame(minHeight: 44).glassEffect(in: .capsule)
+            case .sign: HStack { Text("Tap where to sign"); Button("Draw again") { reader.signing = true }.tint(.accentColor) }.font(.subheadline).padding(.horizontal, 18).frame(minHeight: 44).glassEffect(in: .capsule).glassEffectID("options", in: glass)
             case nil: Color.clear.frame(height: 0)
             }
         }
+        .animation(.smooth, value: reader.tool)
         .padding(.bottom, 12)
         .sheet(item: $reader.note) { NoteSheet(reader: reader, draft: $0) }
         .sheet(isPresented: $reader.signing) { SignatureSheet { reader.tool = .sign } }
     }
 
-    private func hint(_ text: String) -> some View { Text(text).font(.subheadline).padding(.horizontal, 18).frame(minHeight: 44).glassEffect(in: .capsule) }
+    private func hint(_ text: String) -> some View { Text(text).font(.subheadline).padding(.horizontal, 18).frame(minHeight: 44).glassEffect(in: .capsule).glassEffectID("options", in: glass) }
 
     private func swatches(_ all: [(String, UIColor)], _ now: Binding<UIColor>) -> some View {
         HStack(spacing: 0) {
@@ -221,7 +224,7 @@ struct PdfOptions: View {
             }
         }
         .padding(.horizontal, 4)
-        .glassEffect(in: .capsule)
+        .glassEffect(in: .capsule).glassEffectID("options", in: glass)
     }
 }
 

@@ -10,13 +10,13 @@ struct OctavoApp: App {
             HomeView()
                 .environment(app)
                 .preferredColorScheme(app.settings.appearance == "dark" ? .dark : app.settings.appearance == "light" ? .light : nil)
-                .onOpenURL { app.open($0) }
+                .onOpenURL { app.open($0, fromOutside: true) }
                 // iOS can end the app at any time once it is out of sight, so keep the reading places now.
                 .onChange(of: phase) { if phase != .active { app.library.save() } }
                 #if DEBUG
                 .onAppear {
                     // The screenshot tests name a file to open: -open /path/to/file
-                    if let path = UserDefaults.standard.string(forKey: "open") { app.open(URL(filePath: path)) }
+                    if let path = UserDefaults.standard.string(forKey: "open") { app.open(URL(filePath: path), fromOutside: true) }
                 }
                 #endif
         }

@@ -26,15 +26,22 @@ struct ReaderView: View {
         GeometryReader { space in
             Group {
                 if let failure = reader.failure { CannotOpen(reader: reader, failure: failure) }
-                else { reader.content(insets).ignoresSafeArea() }
+                else {
+                    reader.content(insets)
+                        .background(Color(reader.backdrop))
+                        .overlay { if size.width < 700, !reader.shown { FirstPage(reader: reader, top: insets.top) } }
+                        .animation(.smooth, value: reader.shown)
+                        .ignoresSafeArea()
+                }
             }
             .onChange(of: "\(space.safeAreaInsets) \(space.size)", initial: true) { settle(space) }
         }
-        .overlay { if !reader.ready && reader.failure == nil { Waiting() } }
+        .overlay { if !reader.shown && reader.failure == nil { Waiting() } }
         .overlay(alignment: .bottom) {
             if searching { SearchBar(reader: reader) { searching = false; reader.find("") } }
             else if let pdf = reader as? PdfReader { PdfOptions(reader: pdf) }
         }
+        .animation(.smooth, value: searching)
         .navigationTitle(reader.title ?? reader.doc.name)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(reader.dirty || reader.editing)
@@ -42,7 +49,7 @@ struct ReaderView: View {
         .toolbar(shown ? .visible : .hidden, for: .navigationBar)
         .toolbar(shown && hasBar ? .visible : .hidden, for: .bottomBar)
         .statusBarHidden(!shown)
-        .animation(.smooth(duration: 0.25), value: shown)
+        .animation(.smooth, value: shown)
         .inspector(isPresented: $contents) {
             OutlineList(reader: reader) { reader.go(to: $0); if size.width < 700 { contents = false } }
                 .presentationDetents([.medium, .large])
@@ -73,6 +80,12 @@ struct ReaderView: View {
             guard reader.ready, !reader.asksPassword, !FileManager.default.fileExists(atPath: app.library.cover(of: reader.doc.id).path) else { return }
             try? await Task.sleep(for: .milliseconds(900))
             if !Task.isCancelled, let picture = await reader.cover(480) { app.library.setCover(reader.doc.id, picture) }
+        }
+        .onAppear {
+            if app.unsaved == reader {
+                app.unsaved = nil
+                saving = true
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(reader.failure != nil ? "reader-failed" : reader.ready ? "reader-ready" : "reader-opening")
@@ -144,13 +157,42 @@ struct ReaderView: View {
     }
 }
 
-private struct Waiting: View {
+/// The first page from last time, where the real one will be, so a slow file has something to look at from the start.
+private struct FirstPage: View {
+    let reader: Reader
+    let top: CGFloat
+    @Environment(AppModel.self) private var app
+    @State private var read: UIImage?
+
+    var body: some View {
+        // Further in, another page is about to appear.
+        if reader.doc.fraction < 0.001, reader.margin != nil || reader is PhotoReader {
+            Color.clear
+                .overlay(alignment: reader is PhotoReader ? .center : .top) {
+                    if let face = read ?? app.library.face(of: reader.doc.id) {
+                        Image(uiImage: face).resizable().scaledToFit()
+                            .padding(.horizontal, reader.margin ?? 0)
+                            .padding(.top, reader is PhotoReader ? 0 : top + (reader is PdfReader ? 5 : 8))
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .transition(.opacity)
+                .task { read = await app.library.readFace(of: reader.doc.id) }
+        }
+    }
+}
+
+/// Nothing at first, so quick files open without a flash. Then the system's indicator, which stays where it is.
+struct Waiting: View {
     @State private var time = 0
     var body: some View {
-        VStack(spacing: 14) {
-            if time > 0 { ProgressView().accessibilityLabel("Opening") }
-            if time > 1 { Text("Still opening. This is a big one.").font(.subheadline).foregroundStyle(.secondary) }
-        }
+        ProgressView().controlSize(.large).accessibilityLabel("Opening").opacity(time > 0 ? 1 : 0)
+            .overlay(alignment: .top) {
+                if time > 1 { Text("Still opening. This is a big one.").font(.subheadline).foregroundStyle(.secondary).fixedSize().padding(.top, 52).transition(.opacity) }
+            }
+            .animation(.smooth, value: time)
+            .transition(.opacity)
         .task {
             try? await Task.sleep(for: .milliseconds(300))
             time = 1
@@ -177,6 +219,7 @@ private struct SearchBar: View {
     let close: () -> Void
     @State private var query = ""
     @FocusState private var focused: Bool
+    @Namespace private var glass
 
     var body: some View {
         GlassEffectContainer(spacing: 8) {
@@ -188,16 +231,18 @@ private struct SearchBar: View {
                         Text(found.count == 0 ? "None" : "\(found.current) of \(found.count)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().fixedSize()
                     }
                 }
-                .padding(.horizontal, 18).frame(minHeight: 48).glassEffect(.regular.interactive(), in: .capsule)
+                .padding(.horizontal, 18).frame(minHeight: 48).glassEffect(.regular.interactive(), in: .capsule).glassEffectID("field", in: glass)
                 if let found = reader.found, found.count > 1 {
                     HStack(spacing: 0) {
                         Button("Previous", systemImage: "chevron.up") { reader.findStep(-1) }.buttonStyle(IconArea(44, 48))
                         Button("Next", systemImage: "chevron.down") { reader.findStep(1) }.buttonStyle(IconArea(44, 48))
                     }
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .glassEffect(.regular.interactive(), in: .capsule).glassEffectID("steps", in: glass)
                 }
-                Button("Close search", systemImage: "xmark", action: close).buttonStyle(IconArea(48, 48)).glassEffect(.regular.interactive(), in: .circle)
+                Button("Close search", systemImage: "xmark", action: close).buttonStyle(IconArea(48, 48)).glassEffect(.regular.interactive(), in: .circle).glassEffectID("close", in: glass)
             }
+            // The arrows bud off from the field when there is more than one match.
+            .animation(.smooth, value: (reader.found?.count ?? 0) > 1)
         }
         .padding(.horizontal, 16).padding(.bottom, 10).frame(maxWidth: 600)
         .onAppear { focused = true }

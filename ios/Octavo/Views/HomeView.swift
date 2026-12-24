@@ -8,24 +8,28 @@ struct HomeView: View {
     @State private var choosing = false
     @State private var query = ""
     @State private var group: String?
+    @State private var spot = ScrollPosition(edge: .top)
+    @Namespace private var covers
+    @Environment(\.accessibilityReduceMotion) private var still
 
     private var library: Library { app.library }
     private var wide: Bool { width == .regular }
 
     var body: some View {
         @Bindable var app = app
-        let present = Set(library.entries.map { Formats.shared.group(of: $0.kind) })
+        let all = app.held ?? library.entries
+        let present = Set(all.map { Formats.shared.group(of: $0.kind) })
         // The last file of a group may have been removed while the group was chosen.
         let chosen = group.flatMap { present.contains($0) ? $0 : nil }
         let words = query.trimmingCharacters(in: .whitespaces)
-        let shown = library.entries.filter { (chosen == nil || Formats.shared.group(of: $0.kind) == chosen) && (words.isEmpty || $0.name.localizedStandardContains(words)) }
+        let shown = all.filter { (chosen == nil || Formats.shared.group(of: $0.kind) == chosen) && (words.isEmpty || $0.name.localizedStandardContains(words)) }
         let narrowed = chosen != nil || !words.isEmpty
         let latest = narrowed ? 0 : wide ? 2 : 1
         NavigationStack(path: $app.path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let message = app.message { Text(message).font(.subheadline).foregroundStyle(.red).padding(.vertical, 8) }
-                    if library.entries.isEmpty { welcome }
+                    if all.isEmpty { welcome }
                     if present.count > 1 { groups(Formats.groups.filter(present.contains), chosen) }
                     if latest > 0 {
                         columns(spacing: 16) { ForEach(shown.prefix(latest)) { recent($0) } }.padding(.top, 16)
@@ -41,6 +45,9 @@ struct HomeView: View {
                 .frame(maxWidth: 1080, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
+            .scrollPosition($spot)
+            .onChange(of: app.held == nil) { if app.held == nil, !narrowed { spot.scrollTo(edge: .top) } }
+            .overlay { if app.fetching { Waiting() } }
             .navigationTitle("Octavo")
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Find a file")
             .toolbar {
@@ -54,13 +61,18 @@ struct HomeView: View {
             }
             .navigationDestination(for: Reader.self) { reader in
                 // A saved file takes the place of the one on screen. Without an id of its own, the old page would stay.
-                ReaderView(reader: reader).id(reader.id)
+                ReaderView(reader: reader).id(reader.id).grown(from: reader.fromCover ? reader.doc.id : nil, in: covers)
             }
         }
         .onChange(of: app.path) { old, new in app.popped(from: old, to: new) }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { if case .success(let url) = $0 { app.open(url) } }
         .sheet(isPresented: $choosing) { SettingsSheet() }
+        .sensoryFeedback(.selection, trigger: group)
+        .sensoryFeedback(.success, trigger: app.saves)
     }
+
+    /// Things in the list move into place, unless someone asked for less motion.
+    private var motion: Animation? { still ? nil : .smooth }
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -79,7 +91,7 @@ struct HomeView: View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach([nil] + names.map(Optional.some), id: \.self) { name in
-                    Button { withAnimation(.smooth(duration: 0.25)) { group = name } } label: {
+                    Button { withAnimation(motion) { group = name } } label: {
                         Text(name ?? "All").font(.subheadline).padding(.horizontal, 14).padding(.vertical, 9)
                             .foregroundStyle(name == chosen ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                             .background(name == chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: .capsule)
@@ -118,7 +130,7 @@ struct HomeView: View {
     private func recent(_ entry: Entry) -> some View {
         Button { app.reopen(entry) } label: {
             HStack(spacing: 18) {
-                Cover(entry: entry, library: library, width: 112)
+                Cover(entry: entry, library: library, width: 112).matchedTransitionSource(id: entry.id, in: covers) { $0.clipShape(.rect(cornerRadius: 8)) }
                 VStack(alignment: .leading, spacing: 5) {
                     Text(entry.name).font(.title3).lineLimit(4)
                     Text(about(entry)).font(.footnote).foregroundStyle(.secondary)
@@ -141,7 +153,7 @@ struct HomeView: View {
     private func line(_ entry: Entry) -> some View {
         Button { app.reopen(entry) } label: {
             HStack(spacing: 14) {
-                Cover(entry: entry, library: library, width: 42)
+                Cover(entry: entry, library: library, width: 42).matchedTransitionSource(id: entry.id, in: covers) { $0.clipShape(.rect(cornerRadius: 4)) }
                 Leader(name: entry.name, place: entry.place, under: about(entry))
             }
             .contentShape(.rect)
@@ -152,9 +164,17 @@ struct HomeView: View {
 
     @ViewBuilder
     private func menu(_ entry: Entry) -> some View {
-        Button(entry.kept ? "Don’t keep" : "Keep") { withAnimation { library.setKept(entry.id, !entry.kept) } }
+        Button(entry.kept ? "Don’t keep" : "Keep") { withAnimation(motion) { library.setKept(entry.id, !entry.kept) } }
         Button("Share") { app.share(entry) }
-        Button("Remove from this list", role: .destructive) { withAnimation { library.remove(entry) } }
+        Button("Remove from this list", role: .destructive) { withAnimation(motion) { library.remove(entry) } }
+    }
+}
+
+private extension View {
+    /// Zooms out of a cover and back into it. The system also lets people drag it there. Anything else is pushed as usual.
+    @ViewBuilder
+    func grown(from cover: String?, in space: Namespace.ID) -> some View {
+        if let cover { navigationTransition(.zoom(sourceID: cover, in: space)) } else { self }
     }
 }
 
@@ -168,6 +188,7 @@ private struct Cover: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: width > 60 ? 8 : 4) }
 
     var body: some View {
+        let picture = picture ?? library.face(of: entry.id)
         Color(.secondarySystemBackground)
             .overlay(alignment: .top) { if let picture { Image(uiImage: picture).resizable().scaledToFill() } }
             .overlay(alignment: .bottomLeading) {
@@ -181,8 +202,7 @@ private struct Cover: View {
             .overlay { shape.strokeBorder(.separator, lineWidth: 0.5) }
             .accessibilityHidden(true)
             .task(id: "\(entry.id) \(library.coverCount)") {
-                let url = library.cover(of: entry.id)
-                picture = await Task.detached { UIImage(contentsOfFile: url.path)?.preparingForDisplay() }.value
+                picture = await library.readFace(of: entry.id)
             }
     }
 }
