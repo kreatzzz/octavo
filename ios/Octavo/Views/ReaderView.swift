@@ -28,8 +28,10 @@ struct ReaderView: View {
                 if let failure = reader.failure { CannotOpen(reader: reader, failure: failure) }
                 else {
                     reader.content(insets)
+                        // A page that is still being laid out stays out of sight. Never quite invisible, or it might stop.
+                        .opacity(reader.shown ? 1 : 0.01)
+                        .background { if size.width < 700, !reader.shown { FirstPage(reader: reader, top: insets.top) } }
                         .background(Color(reader.backdrop))
-                        .overlay { if size.width < 700, !reader.shown { FirstPage(reader: reader, top: insets.top) } }
                         .animation(.smooth, value: reader.shown)
                         .ignoresSafeArea()
                 }
@@ -177,7 +179,8 @@ private struct FirstPage: View {
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-                .transition(.opacity)
+                // Lies beneath the document and goes once that has covered it.
+                .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.linear(duration: 0.1).delay(0.6))))
                 .task { read = await app.library.readFace(of: reader.doc.id) }
         }
     }

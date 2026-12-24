@@ -20,37 +20,38 @@ This file is the working state. Read it first when picking the work up again.
 - Android: all 15 device tests pass. The published APK was checked: signature, permissions, opens ten kinds of file on an emulator.
 - iPhone: all 8 UI tests pass, in the simulator. They open every file, and edit, search, share, save, print, unlock, and look at dark mode and large text. The unsigned app for real iPhones builds.
 - iPad: home, search, sound, drawing and dark mode are checked. Opening every file and saving edits runs on the iPhone simulator only.
+- 0.1.3 has native motion on both platforms and "Open files with Octavo".
 - 0.1.2 has the new home page, links that work in every format, and editing for Word, Excel, CSV and PowerPoint.
 - About 1,500 real files from the test sets of Apache POI, python-docx and docx4j were opened. Most that don't open are broken on purpose or locked. About 500 of them were also edited by script and compared with openpyxl, python-docx and python-pptx: only the edited parts differed. The files are not in this repo.
 
 ## Motion and loading, for 0.1.3
 
-Every wait, transition, gesture and touch response was compared with Material 3 Expressive (developer.android.com, material-components-android) and Apple's HIG and SwiftUI documentation. What was wrong, and is to be fixed:
+Every wait, transition, gesture and touch response was compared with Material 3 Expressive (developer.android.com, material-components-android) and Apple's HIG and SwiftUI documentation. What was wrong, all fixed in 0.1.3 and checked frame by frame in recordings (`android/ci/motion.py`, `testMotion`):
 
 Both
-- [ ] The web view is white until the page knows the theme, so Office files flash white in the dark.
-- [ ] Nothing shows while a file is being fetched after a tap at home, and a second tap opens a second file.
-- [ ] Opening a file reorders home while it is still on screen.
-- [ ] Covers are read from storage each time, so home flashes plain sheets on the way back.
-- [ ] A slow file is an empty screen with an indicator, although its first page is known from last time.
+- [x] The web view is white until the page knows the theme, so Office files flash white in the dark.
+- [x] Nothing shows while a file is being fetched after a tap at home, and a second tap opens a second file.
+- [x] Opening a file reorders home while it is still on screen.
+- [x] Covers are read from storage each time, so home flashes plain sheets on the way back.
+- [x] A slow file is an empty screen with an indicator, although its first page is known from last time.
 
 Android
-- [ ] Home and document only fade. The cover should grow into the document, and predictive back should draw it back, following the finger.
-- [ ] A document is closed the moment Back is pressed, so it leaves blank.
-- [ ] When another app sends a file, home shows for a moment before it.
-- [ ] A PDF counts as open before its first page is drawn: white boxes.
-- [ ] Dock, search, editing tools and selected text replace each other without a transition. The side panel comes and goes with the controls and moves the page.
-- [ ] Reading progress on home is a wave that never stops moving.
-- [ ] No stretch at the ends of PDFs, photos and web pages.
-- [ ] Buttons don't change shape when pressed, switches and saving give no haptic.
-- [ ] Coming back to home forgets the search and the scroll position.
+- [x] Home and document only fade. The cover should grow into the document, and predictive back should draw it back, following the finger.
+- [x] A document is closed the moment Back is pressed, so it leaves blank.
+- [x] When another app sends a file, home shows for a moment before it.
+- [x] A PDF counts as open before its first page is drawn: white boxes.
+- [x] Dock, search, editing tools and selected text replace each other without a transition. The side panel comes and goes with the controls and moves the page.
+- [x] Reading progress on home is a wave that never stops moving.
+- [x] No stretch at the ends of PDFs, photos and web pages.
+- [x] Buttons don't change shape when pressed, switches and saving give no haptic.
+- [x] Coming back to home forgets the search and the scroll position.
 
 iPhone and iPad
-- [ ] A plain push instead of the zoom from the cover.
-- [ ] Search, tools and options appear without the glass changing shape.
-- [ ] Hand-set durations instead of the system's springs. Movement in the list is not dropped with Reduce Motion.
-- [ ] No feedback for choosing a kind or for saving.
-- [ ] Sheets in the web view don't bounce at their ends.
+- [x] A plain push instead of the zoom from the cover.
+- [x] Search, tools and options appear without the glass changing shape.
+- [x] Hand-set durations instead of the system's springs. Movement in the list is not dropped with Reduce Motion.
+- [x] No feedback for choosing a kind or for saving.
+- [x] Sheets in the web view don't bounce at their ends.
 
 ## Next, in rough order
 
@@ -78,6 +79,8 @@ iPhone and iPad
 - **How updates are found.** `android.json` on the `updates` branch, read through raw.githubusercontent.com. GitHub's "latest release" address skips pre-releases, and its API allows 60 questions an hour per address, which phones on one mobile network share. The Release workflow writes the file last, after downloading the published APKs and comparing them.
 - **Android asks before each update.** `UPDATE_PACKAGES_WITHOUT_USER_ACTION` would skip the question, but the app would then vanish without a word, so it isn't used. Installing starts only from the home page, where no document is open, so unsaved changes can't be lost.
 - **No self-update on iPhone.** Apple allows it only through the App Store or TestFlight.
+- **A document grows out of its cover as one layer** on Android (`ui/Screens.kt`), moved, scaled and clipped. Compose's shared bounds drew the clip one frame behind the content, which showed as a black flash and doubled text.
+- **Default app.** Neither system lets an app make itself the default. On Android, Octavo opens a small sample file so Android asks its own question, and reads back what was chosen. Choices are kept per type, so Word is two questions. When another app is chosen, only its settings page can undo that. On iPhone the choice is made in the Files app and no app is told about it, so there are only instructions. Phone makers' own choosers may look different and haven't been tried.
 - **Files are copied before opening** (except audio and video), so a provider going away can't break a document in use and the original is never touched by accident. Edits save a copy by default.
 
 - **PDF saving differs.** Android adds changes after the original bytes (MuPDF). PDFKit rewrites the whole file, so on iPhone a changed PDF can only be saved as a copy, and signed or encrypted ones can't be changed.

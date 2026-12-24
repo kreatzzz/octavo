@@ -4,17 +4,12 @@ It has been tested on an Android emulator and iPhone and iPad simulators, not on
 
 **If you have 0.1.0 or 0.1.1 on Android:** install this version by hand once, over the old one. Don't uninstall the old one first, or your list of files is lost. After this, Octavo updates itself.
 
-**New in 0.1.2**
+**New in 0.1.3**
 
-- The Android app updates itself. It looks for a new version once a day, says so on the home page, and installs it when you tap Update. For this it now asks for internet access, and uses it for nothing else. Documents still can't go online. You can turn it off in Settings.
-
-- A new home page: covers of your files, buttons for each kind, dates, and a way to find a file by name.
-- Links work in every format. Links inside a file go to the right heading, page, slide or cell. Web, email and phone links ask first.
-- On Android, share several files to Octavo at once. Files that another app hands over without a type open too.
-- Word files no longer end in a long blank stretch.
-- Word: bold, italic, underline and headings, and new paragraphs. Text in boxes, form fields and links no longer goes missing.
-- Excel: type formulas, and make cells bold, italic or underlined. CSV files and the words on PowerPoint slides can be changed too.
-- A thousand and more real documents were tried, and many small faults fixed. One could make Excel offer to repair a file changed in Octavo.
+- Octavo moves like the rest of your phone. A file grows out of its cover and shrinks back into it, and the back gesture pulls it along with your finger. Android and iPhone each keep their own style.
+- Waiting is calmer: nothing flashes when a file opens quickly, the first page from last time shows while a slow one loads, and the dark theme no longer flashes white.
+- Let your files open with Octavo. On Android, "Open files with Octavo" in Settings shows what opens each kind of file and has Android ask for the ones you choose. On iPhone and iPad, Settings has the steps for the Files app.
+- On iPhone, swiping away a document with unsaved changes no longer loses them. Octavo brings it back and asks.
 
 **Android 9 or later**
 

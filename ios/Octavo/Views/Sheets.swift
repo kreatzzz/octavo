@@ -42,7 +42,7 @@ private struct DefaultsHelp: View {
                     "In the Files app, touch and hold a file of the kind you want, such as a PDF.",
                     "Tap Get Info.",
                     "Tap the menu next to Always Open With, then choose Octavo.",
-                    "Confirm that it is for all files of that type.",
+                    "Tap Always Open. Only Open This File covers just that one.",
                 ].enumerated()), id: \.offset) { i, step in
                     HStack(alignment: .firstTextBaseline, spacing: 14) {
                         Text("\(i + 1)").foregroundStyle(.secondary).monospacedDigit()

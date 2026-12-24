@@ -54,6 +54,7 @@ jobs:
           { "part": "files", "device": "iPhone 17 Pro", "tests": "testEveryFile" },
           { "part": "everyday", "device": "iPhone 17 Pro", "tests": "testChangesText testChangesWordAndSheet testChangesSlides testSharesSavesAndPrints testLinks" },
           { "part": "looks", "device": "iPhone 17 Pro", "tests": "testHomeAndControls testDark testLargeText testUnlocks" },
+          { "part": "default", "device": "iPhone 17 Pro", "tests": "testOpensByDefault" },
           { "part": "ipad", "device": "iPad Pro 11-inch (M5)", "tests": "testHomeAndControls testDark" }
           ]') }}
     env:
@@ -104,7 +105,7 @@ jobs:
             trap 'kill -INT $film; wait $film' EXIT
           fi
           # On a slow Mac the test runner itself can fail to start. Only then is a second try fair.
-          run || { grep -q "failed to initialize for UI testing" test.log && run; }
+          run || { grep -qE "failed to initialize for UI testing|device failed to launch" test.log && run; }
       - uses: actions/upload-artifact@v7
         if: always()
         with:

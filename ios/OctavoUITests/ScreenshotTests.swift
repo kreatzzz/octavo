@@ -389,7 +389,7 @@ final class ScreenshotTests: XCTestCase {
         let sure = files.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Always Open'")).element(boundBy: 0)
         if sure.exists { sure.tap() }
         look("chosen")
-        for name in ["Done", "Close", "xmark"] where files.buttons[name].firstMatch.exists { files.buttons[name].firstMatch.tap(); break }
+        for name in ["Done", "Close", "close"] where files.buttons[name].firstMatch.exists { files.buttons[name].firstMatch.tap(); break }
         Thread.sleep(forTimeInterval: 1.5)
         file.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "a PDF tapped in Files goes straight to Octavo")
