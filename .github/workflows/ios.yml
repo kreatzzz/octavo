@@ -48,7 +48,8 @@ jobs:
         include: >-
           ${{ fromJSON(inputs.motion && '[
           { "part": "motion", "device": "iPhone 17 Pro", "tests": "testMotion" },
-          { "part": "motion-ipad", "device": "iPad Pro 11-inch (M5)", "tests": "testMotion" }
+          { "part": "motion-ipad", "device": "iPad Pro 11-inch (M5)", "tests": "testMotion" },
+          { "part": "default", "device": "iPhone 17 Pro", "tests": "testOpensByDefault" }
           ]' || '[
           { "part": "files", "device": "iPhone 17 Pro", "tests": "testEveryFile" },
           { "part": "everyday", "device": "iPhone 17 Pro", "tests": "testChangesText testChangesWordAndSheet testChangesSlides testSharesSavesAndPrints testLinks" },

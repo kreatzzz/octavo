@@ -344,6 +344,59 @@ final class ScreenshotTests: XCTestCase {
         mark("end")
     }
 
+    /// Follows the steps from the settings in the Files app itself, then taps a file there.
+    func testOpensByDefault() throws {
+        let app = try open("octavo.pdf")
+        XCTAssertEqual(outcome(app), "reader-ready")
+        app.buttons["More"].firstMatch.tap()
+        app.buttons["Save a copy"].firstMatch.tap()
+        let save = app.buttons["Save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 2)
+        picture("default-save")
+        save.tap()
+        Thread.sleep(forTimeInterval: 3)
+
+        let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+        files.launch()
+        Thread.sleep(forTimeInterval: 4)
+        func look(_ name: String) {
+            picture("default-\(name)", wait: 1.5)
+            if let screens { try? files.debugDescription.write(to: screens.appending(path: "default-\(name).txt"), atomically: true, encoding: .utf8) }
+        }
+        look("files")
+        let file = files.cells.matching(NSPredicate(format: "label CONTAINS 'octavo'")).firstMatch
+        if !file.exists, files.buttons["Browse"].firstMatch.exists { files.buttons["Browse"].firstMatch.tap() }
+        for place in ["On My iPhone", "On My iPad"] where !file.waitForExistence(timeout: 2) {
+            let row = files.descendants(matching: .any)[place].firstMatch
+            if row.exists { row.tap() }
+        }
+        look("place")
+        XCTAssertTrue(file.waitForExistence(timeout: 10), "the file is in Files")
+        file.press(forDuration: 1.3)
+        look("menu")
+        files.buttons["Get Info"].firstMatch.tap()
+        look("info")
+        let choice = files.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Always Open With'")).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 10), "iOS offers Always Open With")
+        choice.tap()
+        look("apps")
+        let octavo = files.buttons["Octavo"].firstMatch
+        if !octavo.exists { choice.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap(); look("apps-again") }
+        XCTAssertTrue(octavo.waitForExistence(timeout: 5), "Octavo is among the apps")
+        octavo.tap()
+        look("confirm")
+        let sure = files.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Always Open'")).element(boundBy: 0)
+        if sure.exists { sure.tap() }
+        look("chosen")
+        for name in ["Done", "Close", "xmark"] where files.buttons[name].firstMatch.exists { files.buttons[name].firstMatch.tap(); break }
+        Thread.sleep(forTimeInterval: 1.5)
+        file.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "a PDF tapped in Files goes straight to Octavo")
+        XCTAssertEqual(outcome(app), "reader-ready")
+        look("straight-in")
+    }
+
     func testUnlocks() throws {
         for name in ["locked.pdf", "locked.docx", "locked-2007.pptx"] {
             let app = try open(name)

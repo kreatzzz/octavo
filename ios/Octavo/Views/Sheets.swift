@@ -14,6 +14,7 @@ struct SettingsSheet: View {
                     Text("Light").tag("light")
                     Text("Dark").tag("dark")
                 }
+                NavigationLink("Open files with Octavo") { DefaultsHelp() }
                 Section {
                     NavigationLink("Code from others") {
                         ScrollView { Text(licences).font(.footnote).textSelection(.enabled).padding() }.navigationTitle("Code from others")
@@ -29,6 +30,30 @@ struct SettingsSheet: View {
 
     private var licences: String {
         Bundle.main.url(forResource: "licences", withExtension: "txt", subdirectory: "renderers").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }
+}
+
+/// iOS lets nobody but the person choose this, in the Files app, and tells no app what was chosen. So there are only the steps.
+private struct DefaultsHelp: View {
+    var body: some View {
+        List {
+            Section {
+                ForEach(Array([
+                    "In the Files app, touch and hold a file of the kind you want, such as a PDF.",
+                    "Tap Get Info.",
+                    "Tap the menu next to Always Open With, then choose Octavo.",
+                    "Confirm that it is for all files of that type.",
+                ].enumerated()), id: \.offset) { i, step in
+                    HStack(alignment: .firstTextBaseline, spacing: 14) {
+                        Text("\(i + 1)").foregroundStyle(.secondary).monospacedDigit()
+                        Text(step)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } footer: { Text("Each type is chosen on its own: docx and doc are two. It applies to files opened in the Files app. To go back, choose another app in the same place.") }
+        }
+        .navigationTitle("Open files with Octavo")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
