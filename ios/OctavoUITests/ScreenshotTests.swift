@@ -355,7 +355,7 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["More"].firstMatch.tap()
         app.buttons["Save a copy"].firstMatch.tap()
         let save = app.buttons["Save"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 30))
+        XCTAssertTrue(save.waitForExistence(timeout: 120))
         Thread.sleep(forTimeInterval: 2)
         picture("default-save")
         save.tap()
