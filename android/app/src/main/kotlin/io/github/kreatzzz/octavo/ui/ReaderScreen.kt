@@ -174,7 +174,7 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
                 // Keeps the clock readable over whatever scrolls beneath it.
                 Box(Modifier.fillMaxWidth().height(bars.calculateTopPadding() + 12.dp).background(Brush.verticalGradient(listOf(behind.copy(alpha = 0.9f), behind.copy(alpha = 0f)))))
 
-                Column(Modifier.align(Alignment.BottomCenter).imePadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(bottom = bars.calculateBottomPadding() + 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.align(Alignment.BottomCenter).imePadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(bottom = bars.calculateBottomPadding() + 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val special = reader.bar
                     val tool = (reader as? PdfReader)?.edit?.tool.takeIf { reader.editing && special == null }
                     AnimatedVisibility(tool != null, enter = fadeIn(fade) + scaleIn(spring), exit = fadeOut(fade) + scaleOut(spring)) {
@@ -189,14 +189,15 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
                         }
                         // One bar that changes what it holds: the old tools fade, and it settles to its new size from the middle.
                         AnimatedContent(now, transitionSpec = { fadeIn(fade) + scaleIn(spring, 0.92f) togetherWith fadeOut(fade) using SizeTransform(false) { _, _ -> motion.defaultSpatialSpec() } }, contentAlignment = Alignment.Center, label = "bar") { bar ->
-                            when (bar) {
+                            // Whatever fades is cut off at its edges, so its shadow gets room inside them.
+                            Box(Modifier.padding(vertical = 8.dp)) { when (bar) {
                             Bar.Special -> HorizontalFloatingToolbar(true, expandedShadowElevation = 3.dp) { lastOf(special)?.invoke() }
                             Bar.Search -> SearchBar(reader) { searching = false; reader.find("") }
                             else -> FlowRow(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                                 Dock(reader, app, wide, bar == Bar.Edit, { searching = true }, { if (wide && it == Open.Contents) side = !side else open = it })
                                 if (bar == Bar.Dock) PlaceLabel(reader) { open = if (reader.outline.size == reader.place?.count && reader.outline.isNotEmpty()) Open.Contents else Open.Jump }
                             }
-                            }
+                            } }
                         }
                     }
                 }
@@ -204,7 +205,7 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
         }
         AnimatedVisibility(shown, Modifier.align(Alignment.TopStart), enter = fadeIn(fade) + slideInVertically(move) { -it / 2 }, exit = fadeOut(fade) + slideOutVertically(move) { -it / 2 }) {
             Surface(
-                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(start = 12.dp, end = 12.dp, top = 8.dp).widthIn(max = 480.dp),
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp).widthIn(max = 480.dp),
                 shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 3.dp,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
