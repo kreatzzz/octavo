@@ -20,7 +20,8 @@ This file is the working state. Read it first when picking the work up again.
 - Android: all 15 device tests pass. The published APK was checked: signature, no internet permission, opens ten kinds of file on an emulator.
 - iPhone: all 8 UI tests pass, in the simulator. They open every file, and edit, search, share, save, print, unlock, and look at dark mode and large text. The unsigned app for real iPhones builds.
 - iPad: home, search, sound, drawing and dark mode are checked. Opening every file and saving edits runs on the iPhone simulator only.
-- The first version is complete. What follows needs real phones or is extra.
+- 0.2.0 has the new home page, links that work in every format, and editing for Word, Excel, CSV and PowerPoint.
+- About 1,500 real files from the test sets of Apache POI, python-docx and docx4j were opened. Most that don't open are broken on purpose or locked. About 500 of them were also edited by script and compared with openpyxl, python-docx and python-pptx: only the edited parts differed. The files are not in this repo.
 
 ## Next, in rough order
 
@@ -28,10 +29,11 @@ This file is the working state. Read it first when picking the work up again.
 2. TalkBack and VoiceOver by hand.
 3. Passwords for older Office files (doc, xls, ppt) and OpenDocument.
 4. Subtitles in files of their own, icon sets in Excel, comments in Word.
+5. Very long Word documents (hundreds of pages) take 8 to 20 seconds to open. Some older Windows pictures (EMF) are drawn only in part. Shapes without words are missing in Word.
 
 ## How it is tested
 
-- `renderers`: `bun test src` (formulas), `bun scripts/check.ts` (every format in a phone-sized Chromium, with screenshots, prints and edits in `screens/renderers`), then `uv run scripts/check_edits.py` (opens the edited files with python-docx and openpyxl).
+- `renderers`: `bun test src` (formulas, Word and CSV edits, links), `bun scripts/check.ts` (every format in a phone-sized Chromium, with screenshots, prints and edits in `screens/renderers`), then `uv run scripts/check_edits.py` (opens the edited files with python-docx, openpyxl and python-pptx). `bun scripts/sweep.ts FOLDER OUT` opens a folder of real files and lists what fails.
 - `android`: device tests on an API 36 emulator in GitHub Actions. They open every fixture, edit, save, share and print through the screen. Two emulators run side by side (files, changes), each with an `android-screens-…` artifact.
 - `ios`: UI tests on iPhone 17 Pro and iPad Pro simulators with iOS 26.5. Four jobs run side by side (files, everyday, looks, iPad), each with an `ios-screens-…` artifact. When no Apple-silicon Mac is free, `gh workflow run ios.yml -f intel=true` uses Intel ones with iOS 26.2.
 - Nothing has run on a real phone yet.

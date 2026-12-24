@@ -1,7 +1,9 @@
 import { PptxViewer, RECOMMENDED_ZIP_LIMITS } from "@aiden0z/pptx-renderer";
 import { send } from "../host";
 import { Zip, attr, children, descendants, relations } from "../lib/zip";
+import { say } from "../lib/links";
 import { mendPictures } from "../lib/metafile";
+import { SlideWords } from "../lib/slideWords";
 import { OpenError, type Opener, PAGE_WIDTH, el, setPinchZoom } from "../view";
 
 export const open: Opener = async ({ bytes }, root) => {
@@ -17,7 +19,11 @@ export const open: Opener = async ({ bytes }, root) => {
   root.append(el("div", { className: "slides" }, box));
   setPinchZoom(true);
   mendPictures(box);
-  const viewer = await PptxViewer.open(withPictures(zip).slice().buffer, box, {
+  const slides = slideParts(zip);
+  /** The slides whose words were changed. */
+  const changed = new Map<string, string>();
+  const written = () => zip.replace(new Map([...changed].map(([part, xml]) => [part, new TextEncoder().encode(xml)])));
+  const show = (file: Zip) => PptxViewer.open(withPictures(file).slice().buffer, box, {
     zipLimits: RECOMMENDED_ZIP_LIMITS,
     externalMedia: "block",
     fitMode: "contain",
@@ -26,6 +32,7 @@ export const open: Opener = async ({ bytes }, root) => {
     lazyMedia: true,
     listOptions: { windowed: true, initialSlides: 3, batchSize: 3 },
   });
+  let viewer = await show(zip);
   if (!viewer.slideCount) throw new OpenError("empty", "This presentation has no slides.");
 
   const place = () => {
@@ -35,12 +42,40 @@ export const open: Opener = async ({ bytes }, root) => {
     send({ type: "place", index, count, label: `${index + 1} of ${count}`, fraction: range > 0 ? scrollY / range : 0 });
   };
   viewer.on("slidechange", place);
+  const redraw = async () => {
+    const at = scrollY;
+    // Keeps the page as long as it was, so it doesn't jump while the slides are drawn again.
+    box.style.minHeight = `${box.offsetHeight}px`;
+    viewer.destroy();
+    viewer = await show(new Zip(written()));
+    viewer.on("slidechange", place);
+    scrollTo(0, at);
+    await viewer.goToSlide(Math.max(0, viewer.currentSlideIndex), { block: "nearest" });
+    scrollTo(0, at);
+    box.style.minHeight = "";
+  };
+  const words = new SlideWords(root, (index, xml) => {
+    changed.set(slides[index]!, xml);
+    void redraw();
+  });
+  let editing = false;
+  box.addEventListener(
+    "click",
+    (tap) => {
+      if (!editing) return;
+      tap.stopPropagation();
+      const index = Number((tap.target as Element).closest<HTMLElement>("[data-slide-index]")?.dataset.slideIndex ?? -1);
+      const part = slides[index];
+      if (part) words.open(index, changed.get(part) ?? zip.text(part)!, (tap.target as Element).textContent ?? "");
+    },
+    true,
+  );
   addEventListener("scrollend", place);
   place();
 
   let results: ReturnType<typeof viewer.searchText> = [];
   let current = -1;
-  const show = async () => {
+  const showHit = async () => {
     send({ type: "found", current: current + 1, count: results.length });
     viewer.clearSearchHighlights();
     const result = results[current];
@@ -52,6 +87,16 @@ export const open: Opener = async ({ bytes }, root) => {
     outline: titles.map((slide, i) => ({ id: String(i), title: slide.title || `Slide ${i + 1}`, level: 0 })),
     notes,
     ownPlace: true,
+    can: { edit: !zip.has("_xmlsignatures/origin.sigs") },
+    setEditing: (on) => {
+      editing = on;
+      if (on) say("Tap a slide to change its words.");
+      else words.close();
+    },
+    save: async () => {
+      words.close();
+      return changed.size ? written() : bytes;
+    },
     print: () => {
       const pages = el("div");
       for (let i = 0; i < viewer.slideCount; i++) {
@@ -67,12 +112,12 @@ export const open: Opener = async ({ bytes }, root) => {
     find: (query) => {
       results = query ? viewer.searchText(query) : [];
       current = results.length ? 0 : -1;
-      void show();
+      void showHit();
     },
     findStep: (by) => {
       if (!results.length) return;
       current = (current + by + results.length) % results.length;
-      void show();
+      void showHit();
     },
   };
 };
@@ -89,10 +134,14 @@ function withPictures(zip: Zip) {
   return changes.size ? zip.replace(changes) : zip.whole;
 }
 
-function slideTitles(zip: Zip) {
+/** The slides in the order they are shown. */
+function slideParts(zip: Zip) {
   const rels = relations(zip, "ppt/presentation.xml");
-  return children(descendants(zip.xml("ppt/presentation.xml"), "sldIdLst")[0], "sldId").map((node) => {
-    const target = rels.get(node.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? "")?.target ?? "";
+  return children(descendants(zip.xml("ppt/presentation.xml"), "sldIdLst")[0], "sldId").map((node) => rels.get(node.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? "")?.target ?? "");
+}
+
+function slideTitles(zip: Zip) {
+  return slideParts(zip).map((target) => {
     const xml = zip.xml(target);
     const shape = descendants(xml, "sp").find((sp) => ["title", "ctrTitle"].includes(attr(descendants(sp, "ph")[0], "type") ?? ""));
     const title = descendants(shape, "p").map((p) => descendants(p, "t").map((t) => t.textContent).join("")).join(" ").trim();

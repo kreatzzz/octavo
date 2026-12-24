@@ -144,6 +144,7 @@ async function receive(message: FromHost) {
       if (view.goToIndex) return view.goToIndex(message.index);
       return root.querySelectorAll("[data-page]")[message.index]?.scrollIntoView({ block: "start" });
     case "edit":
+      root.toggleAttribute("data-editing", message.on);
       return view.setEditing?.(message.on);
     case "print":
       document.querySelectorAll("#print, #print-page").forEach((old) => old.remove());
@@ -172,18 +173,20 @@ window.open = (url) => {
   if (url) go(String(url));
   return null;
 };
+/** The tap that took a note away. It shouldn't show or hide the controls as well. */
+let quieting: Event | undefined;
 // Before anyone else hears of the tap, so nothing can leave the page by itself.
 addEventListener(
   "click",
   (event) => {
     const target = event.target as Element;
-    const hadNote = quiet();
+    if (quiet()) quieting = event;
     const link = target.closest?.("a[href], a[*|href]");
     const footnote = target.closest?.<HTMLElement>("[data-note]");
-    if (!link && !footnote && !hadNote) return;
+    if (!link && !footnote) return;
     event.preventDefault();
-    // While text is being changed a tap on a link only puts the cursor there.
-    if (target.closest?.("[contenteditable=plaintext-only]")) return;
+    // While a file is being changed, a tap on a link in it is meant for its words.
+    if (root.hasAttribute("data-editing") && !target.closest?.(".cell-bar")) return;
     event.stopPropagation();
     if (footnote) say(footnote.dataset.note!);
     else if (link) go(link.getAttribute("href") ?? link.getAttributeNS("http://www.w3.org/1999/xlink", "href") ?? "");
@@ -195,7 +198,7 @@ addEventListener(
 addEventListener("click", (event) => {
   const target = event.target as Element;
   if (target.closest?.("button, input, textarea, select, summary, label, audio, video, [contenteditable=plaintext-only], [data-no-tap]")) return;
-  if (!getSelection()?.isCollapsed) return;
+  if (event === quieting || !getSelection()?.isCollapsed) return;
   send({ type: "tap" });
 });
 // On iPhone the keyboard covers the page instead of making it smaller. Whatever sits at the bottom then has to move up.

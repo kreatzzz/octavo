@@ -10,19 +10,21 @@ Every kind here has a generated test file in [`fixtures`](../fixtures/make.py), 
 |---|---|---|---|
 | PDF | Good. Dark pages, search, contents, passwords | Good. Search, contents, passwords | Highlight, draw, notes, sign, fill in forms, turn, move and delete pages |
 | Word: docx, docm, dotx | Good for text, tables, pictures, charts, headers and lists. Pages break in slightly different places than in Word. Text boxes sit just before the text they belong to. SmartArt, shapes without words and some equations are missing | Same | Words, bold, italic, underline, paragraph styles, adding and removing paragraphs |
-| Excel: xlsx, xlsm, xltx | Good for values, number formats, colours, borders, merged cells, frozen panes, pictures, common charts and conditional colours, scales and bars. No icons in cells, pivot tables as last saved | Same | The value of a cell |
+| Excel: xlsx, xlsm, xltx | Good for values, number formats, colours, borders, merged cells, frozen panes, pictures, common charts and conditional colours, scales and bars. No icons in cells, pivot tables as last saved | Same | Values and formulas in cells, bold, italic, underline |
 | Older Excel: xls, xlsb | Simplified: values and column widths, few colours | Same | No |
-| PowerPoint: pptx, pptm, ppsx | Good. No animations, video or sound | Same | No |
+| PowerPoint: pptx, pptm, ppsx | Good. No animations, video or sound | Same | The words on a slide |
 | Older Word and PowerPoint: doc, ppt | **Words only** | Shown by iOS itself. No search | No |
 | OpenDocument: odt, odp | Simplified. Text, tables, pictures and basic styles | Same | No |
 | OpenDocument sheet: ods | Simplified: values and column widths | Same | No |
 | RTF | Simplified | Same | No |
-| CSV, TSV | Good. Finds the separator and the alphabet by itself | Same | No |
+| CSV, TSV | Good. Finds the separator and the alphabet by itself | Same | Cells, up to 2 MB and in UTF-8 or UTF-16 |
 | Pages, Numbers, Keynote | Only the preview stored inside, if there is one (*not tested*) | Shown by iOS itself (*not tested*) | No |
 
 Macros are never run. Word, Excel and PowerPoint files from 2007 on open with their password, but can then only be read, not changed. Older ones (doc, xls, ppt) and OpenDocument files with a password don't open yet.
 
-**Formulas.** A sheet shows the results it was saved with. When a file has none, or after you change a cell, Octavo works them out itself. It knows more than 100 everyday functions. Where it meets one it doesn't know, it keeps the last saved result, or leaves the cell empty and says it was saved without a result. Excel works everything out again when it opens the file.
+**Formulas.** A sheet shows the results it was saved with. When a file has none, or after you change a cell, Octavo works them out itself. It knows more than 100 everyday functions. Where it meets one it doesn't know, it keeps the last saved result, or leaves the cell empty and says it was saved without a result. Excel works everything out again when it opens the file. You can type formulas too, starting with `=`, with English names and commas. One that Octavo can't work out, or that uses its own result, is not kept, because it could make Excel call the file damaged.
+
+**What can't be changed.** Rows and columns can't be added inside a sheet, because every formula that points past them would have to move. The heading row of an Excel table, cells filled by an array formula, protected sheets and digitally signed files are left alone. On slides, lines with a break in them are shown but can't be changed.
 
 ## Text and data
 

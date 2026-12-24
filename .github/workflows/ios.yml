@@ -44,7 +44,7 @@ jobs:
       matrix:
         include:
           - { part: files, device: iPhone 17 Pro, tests: testEveryFile }
-          - { part: everyday, device: iPhone 17 Pro, tests: testChangesText testChangesWordAndSheet testSharesSavesAndPrints testLinks }
+          - { part: everyday, device: iPhone 17 Pro, tests: testChangesText testChangesWordAndSheet testChangesSlides testSharesSavesAndPrints testLinks }
           - { part: looks, device: iPhone 17 Pro, tests: testHomeAndControls testDark testLargeText testUnlocks }
           - { part: ipad, device: iPad Pro 11-inch (M5), tests: testHomeAndControls testDark }
     env:

@@ -13,9 +13,12 @@ const MAX_CELLS = 1_500_000;
 const ICONS = "Some cells have small icons that are not shown.";
 const INDEXED = "000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 800000 008000 000080 808000 800080 008080 C0C0C0 808080 9999FF 993366 FFFFCC CCFFFF 660066 FF8080 0066CC CCCCFF 000080 FF00FF FFFF00 00FFFF 800080 800000 008080 0000FF 00CCFF CCFFFF CCFFCC FFFF99 99CCFF FF99CC CC99FF FFCC99 3366FF 33CCCC 99CC00 FFCC00 FF9900 FF6600 666699 969696 003366 339966 003300 333300 993300 993366 333399 333333".split(" ");
 
-type Raw = { style: number; type: string; value: string; formula?: string; /** Which shared formula this cell uses, when it isn't the one holding it. */ shares?: string };
+type Raw = { style: number; type: string; value: string; formula?: string; /** Which shared formula this cell uses, when it isn't the one holding it. */ shares?: string; /** Part of a formula that fills several cells, so it can only be changed as a whole. */ fixed?: boolean };
 type Cells = ReturnType<typeof readCells>;
 type Format = { style?: CellStyle; format: string | number };
+
+/** A change that would harm the file, with the reason in words for the person. */
+export class Refused extends Error {}
 
 export class Workbook {
   readonly sheets: { name: string; part: string; hidden: boolean }[] = [];
@@ -27,9 +30,13 @@ export class Workbook {
   private theme: string[] = [];
   private date1904 = false;
   private workbookPart: string;
-  private changed = new Map<string, string>();
+  private changed = new Map<string, string | null>();
+  private stylesPart = "";
   private cells = new Map<number, Cells>();
   private results = new Map<string, Value | undefined>();
+  /** Formulas being worked out right now, and whether one of them led back to itself. */
+  private running = new Set<string>();
+  private looped = false;
   readonly names = new Map<string, string>();
   private calculator = new Calculator({
     sheet: (name) => this.sheets.findIndex((sheet) => sheet.name.toLowerCase() === name.toLowerCase()),
@@ -50,7 +57,8 @@ export class Workbook {
     const partOf = (type: string) => [...rels.values()].find((rel) => rel.type.endsWith(type))?.target ?? "";
     this.theme = readTheme(this.zip.xml(partOf("/theme")));
     this.shared = readShared(this.zip.text(partOf("/sharedStrings")));
-    this.readStyles(this.zip.xml(partOf("/styles")));
+    this.stylesPart = partOf("/styles");
+    this.readStyles(this.zip.xml(this.stylesPart));
     for (const sheet of children(child(book, "sheets"), "sheet")) {
       const rel = rels.get(sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? attr(sheet, "id") ?? "");
       if (rel?.type.endsWith("/worksheet")) this.sheets.push({ name: attr(sheet, "name") ?? "Sheet", part: rel.target, hidden: (attr(sheet, "state") ?? "visible") !== "visible" });
@@ -93,9 +101,11 @@ export class Workbook {
   /** The result of a formula, or nothing when it uses something the calculator doesn't know. */
   private calculate(sheet: number, row: number, col: number): Value | undefined {
     const key = `${sheet}:${row}:${col}`;
+    if (this.running.has(key)) this.looped = true;
     if (this.results.has(key)) return this.results.get(key);
     // A formula that leads back to itself finds this and falls back to its saved value.
     this.results.set(key, undefined);
+    this.running.add(key);
     const { rows, sharers } = this.read(sheet);
     const cell = rows.get(row)!.get(col)!;
     const holder = cell.shares === undefined ? undefined : sharers.get(cell.shares);
@@ -106,6 +116,7 @@ export class Workbook {
     } catch {
       // Unknown functions, and chains of formulas too long to follow.
     }
+    this.running.delete(key);
     this.results.set(key, result);
     return result;
   }
@@ -141,12 +152,7 @@ export class Workbook {
         colStyles[i] = Number(attr(col, "style") ?? 0);
       }
     }
-    const merges: Merge[] = descendants(around, "mergeCell").map((node) => {
-      const [from, to = from] = (attr(node, "ref") ?? "A1").split(":");
-      const a = parseRef(from!);
-      const b = parseRef(to!);
-      return { top: a.row, left: a.col, bottom: b.row, right: b.col };
-    });
+    const merges: Merge[] = descendants(around, "mergeCell").map((node) => readArea(attr(node, "ref") ?? "A1"));
     const view = descendants(around, "sheetView")[0];
     const pane = child(view, "pane");
     const frozen = attr(pane, "state")?.startsWith("frozen");
@@ -187,6 +193,14 @@ export class Workbook {
 
     const locked = child(around, "sheetProtection") !== undefined && attr(child(around, "sheetProtection"), "sheet") === "1";
     const raw = (row: number, col: number) => rows.get(row)?.get(col);
+    // Excel keeps the headings of a table in a second place too, and calls the file damaged when the two differ.
+    const headings = [...rels.values()].filter((rel) => rel.type.endsWith("/table")).flatMap((rel) => {
+      const table = this.zip.xml(rel.target)?.documentElement;
+      const area = attr(table, "ref");
+      return area && attr(table, "headerRowCount") !== "0" ? [{ ...readArea(area), bottom: readArea(area).top }] : [];
+    });
+    const fixed = [...headings, ...this.read(index).spread];
+    const within = (row: number, col: number) => (area: Merge) => row >= area.top && row <= area.bottom && col >= area.left && col <= area.right;
     const rules = conditional(around, {
       value: (row, col) => this.valueOf(index, row, col),
       evaluate: (formula, shift) => this.calculator.evaluate(formula, index, shift),
@@ -230,12 +244,16 @@ export class Workbook {
       frozenCols: frozen ? Number(attr(pane, "xSplit") ?? 0) : 0,
       gridLines: attr(view, "showGridLines") !== "0",
       pictures,
-      canEdit: (row, col) => !locked && !raw(row, col)?.formula && !merges.some((m) => row >= m.top && row <= m.bottom && col >= m.left && col <= m.right && (row !== m.top || col !== m.left)),
+      canEdit: (row, col) => !locked && !raw(row, col)?.fixed && !fixed.some(within(row, col)) && !merges.some((m) => within(row, col)(m) && (row !== m.top || col !== m.left)),
       editValue: (row, col) => {
         const cell = raw(row, col);
         if (!cell) return "";
-        // Dates are stored as day counts, so they are edited as the text people see.
-        return cell.type === "n" && !SSF.is_date(String(this.formatOf(cell.style))) ? cell.value : this.display(cell).text;
+        if (cell.formula) return `=${cell.formula.replace(NEWER, "")}`;
+        if (cell.type !== "n") return this.display(cell).text;
+        // Dates are stored as day counts, so they are edited in the one way of writing them that can't be misread.
+        const code = this.formatOf(cell.style);
+        if (SSF.is_date(code)) return SSF.format(/[hs]/i.test(code) ? (Number(cell.value) < 1 ? "hh:mm" : "yyyy-mm-dd hh:mm") : "yyyy-mm-dd", Number(cell.value), { date1904: this.date1904 });
+        return isPercent(code) ? `${Number((Number(cell.value) * 100).toPrecision(15))}%` : cell.value;
       },
     };
   }
@@ -276,38 +294,134 @@ export class Workbook {
     }
   }
 
-  /** Writes one value into the sheet. Everything else in the file stays byte for byte as it was. */
+  /** Writes one value or formula into the sheet. Everything else in the file stays byte for byte as it was. */
   setCell(index: number, row: number, col: number, input: string) {
     const { part } = this.sheets[index]!;
     const xml = this.source(part);
     const ref = colName(col) + (row + 1);
     const found = findCell(xml, row, col);
-    const trimmed = input.trim();
-    const plain = trimmed.replaceAll(",", "");
+    const before = this.read(index).rows.get(row)?.get(col);
     const style = found.style ? ` s="${found.style}"` : "";
     const p = found.prefix;
+    const formula = /^\s*=(?=.)/s.test(input) ? tidyFormula(input.trim().slice(1)) : undefined;
+    const number = formula === undefined ? this.numberFrom(input, before?.style ?? 0) : undefined;
     let body: string;
-    if (!trimmed) body = style ? `<${p}c r="${ref}"${style}/>` : "";
-    else if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(plain) && !/^0\d/.test(plain)) body = `<${p}c r="${ref}"${style}><${p}v>${Number(plain)}</${p}v></${p}c>`;
-    else {
-      const text = input.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-      body = `<${p}c r="${ref}"${style} t="inlineStr"><${p}is><${p}t xml:space="preserve">${text}</${p}t></${p}is></${p}c>`;
-    }
+    if (formula !== undefined) {
+      const { type, value } = written(this.tryFormula(formula, index));
+      body = `<${p}c r="${ref}"${style}${type === "n" ? "" : ` t="${type}"`}><${p}f>${escapeText(formula)}</${p}f><${p}v>${escapeText(value)}</${p}v></${p}c>`;
+    } else if (!input.trim()) body = style ? `<${p}c r="${ref}"${style}/>` : "";
+    else if (number !== undefined) body = `<${p}c r="${ref}"${style}><${p}v>${number}</${p}v></${p}c>`;
+    else body = `<${p}c r="${ref}"${style} t="inlineStr"><${p}is><${p}t xml:space="preserve">${escapeText(input)}</${p}t></${p}is></${p}c>`;
     this.changed.set(part, xml.slice(0, found.start) + found.before + body + found.after + xml.slice(found.end));
+    this.forget(index);
+    this.looped = false;
+    if (formula !== undefined) this.calculate(index, row, col);
+    if (this.looped) {
+      this.changed.set(part, xml);
+      this.forget(index);
+      throw new Refused("That formula uses its own result, so it was not kept.");
+    }
+    if (before?.formula && formula === undefined) this.dropOrder();
     // Formulas elsewhere may depend on this cell. This asks the next spreadsheet app to work them out again.
-    this.cells.delete(index);
-    this.results.clear();
     const book = this.source(this.workbookPart);
-    if (!/fullCalcOnLoad="1"/.test(book))
+    if (!/fullCalcOnLoad="(1|true)"/.test(book))
       this.changed.set(
         this.workbookPart,
-        /<(\w+:)?calcPr\b/.test(book) ? book.replace(/<((?:\w+:)?calcPr)\b/, '<$1 fullCalcOnLoad="1"') : book.replace(/(<\/(?:\w+:)?definedNames>|<\/(?:\w+:)?sheets>)(?![\s\S]*<\/(?:\w+:)?definedNames>)/, '$1<calcPr fullCalcOnLoad="1"/>'),
+        /<(\w+:)?calcPr\b/.test(book) ? book.replace(/ fullCalcOnLoad="[^"]*"/, "").replace(/<((?:\w+:)?calcPr)\b/, '<$1 fullCalcOnLoad="1"') : book.replace(/(<\/(?:\w+:)?definedNames>|<\/(?:\w+:)?sheets>)(?![\s\S]*<\/(?:\w+:)?definedNames>)/, '$1<calcPr fullCalcOnLoad="1"/>'),
       );
+  }
+
+  private forget(index: number) {
+    this.cells.delete(index);
+    this.results.clear();
+  }
+
+  private tryFormula(formula: string, index: number): Value {
+    try {
+      return this.calculator.evaluate(formula, index);
+    } catch {
+      // Excel refuses to open a file with a formula it can't read, so only ones that work here are written.
+      throw new Refused("Octavo can’t work out that formula, so it was not kept. Use English function names, with commas between the parts.");
+    }
+  }
+
+  /** The number someone meant, or nothing when it is text. "1,5" isn't taken for 15. */
+  private numberFrom(input: string, style: number): number | undefined {
+    const text = input.trim();
+    const code = this.formatOf(style);
+    const plain = /^[-+]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(text) ? text.replaceAll(",", "") : text;
+    if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(plain) && !/^[-+]?0\d/.test(plain)) return Number.isFinite(Number(plain)) ? Number(plain) : undefined;
+    if (isPercent(code) && /^[-+]?(\d+\.?\d*|\.\d+)\s*%$/.test(text)) return Number((parseFloat(text) / 100).toPrecision(15));
+    if (!SSF.is_date(code)) return;
+    const parts = /^(?:(\d{4})-(\d\d?)-(\d\d?))?(?:(?:^|[T ])(\d\d?):(\d\d)(?::(\d\d))?)?$/.exec(text);
+    if (!text || !parts) return;
+    const [, y, m, d, h = "0", min = "0", s = "0"] = parts;
+    if (Number(h) > 23 || Number(min) > 59 || Number(s) > 59) return;
+    const time = (Number(h) * 3600 + Number(min) * 60 + Number(s)) / 86400;
+    if (!y) return time;
+    const day = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+    if (day.getUTCDate() !== Number(d) || Number(y) < 1901) return;
+    const days = day.getTime() / 86_400_000 + (this.date1904 ? 24107 : 25569);
+    return days < 61 ? undefined : days + time;
+  }
+
+  /** Excel keeps the order it works formulas out in. A cell in there that no longer has one counts as damage, and Excel makes the list anew. */
+  private dropOrder() {
+    const rels = relations(this.zip, this.workbookPart);
+    const order = [...rels.values()].find((rel) => rel.type.endsWith("/calcChain"))?.target;
+    if (!order || this.changed.get(order) === null) return;
+    const at = this.workbookPart.lastIndexOf("/") + 1;
+    const links = `${this.workbookPart.slice(0, at)}_rels/${this.workbookPart.slice(at)}.rels`;
+    this.changed.set(links, this.source(links).replace(/<(?:\w+:)?Relationship\b[^>]*\/calcChain"[^>]*\/>/, ""));
+    this.changed.set("[Content_Types].xml", this.source("[Content_Types].xml").replace(new RegExp(`<(?:\\w+:)?Override\\b[^>]*"/${order.replaceAll(".", "\\.")}"[^>]*/>`), ""));
+    this.changed.set(order, null);
+  }
+
+  get canMark() {
+    return /<cellXfs[ >]/.test(this.zip.text(this.stylesPart) ?? "");
+  }
+
+  /** Turns bold, italic or underline on or off. The cell gets a copy of its style, because other cells may share the old one. */
+  mark(index: number, row: number, col: number, kind: "bold" | "italic" | "underline") {
+    const tag = { bold: "b", italic: "i", underline: "u" }[kind];
+    let styles = this.source(this.stylesPart);
+    const items = (list: string, item: string) => {
+      const whole = new RegExp(`<${list}\\b[^>]*>([\\s\\S]*?)</${list}>`).exec(styles);
+      return [...(whole?.[1] ?? "").matchAll(new RegExp(`<${item}(?:\\s[^>]*?)?(?:/>|>[\\s\\S]*?</${item}>)`, "g"))].map((match) => match[0]);
+    };
+    /** Its number in the list, added at the end when it is new. */
+    const place = (list: string, item: string, xml: string) => {
+      const all = items(list, item);
+      const known = all.indexOf(xml);
+      if (known >= 0) return known;
+      styles = styles.replace(new RegExp(`(<${list}\\b[^>]*>)([\\s\\S]*?)</${list}>`), (_, open: string, inside: string) => `${open.replace(/\bcount="\d+"/, `count="${all.length + 1}"`)}${inside}${xml}</${list}>`);
+      return all.length;
+    };
+    const part = this.sheets[index]!.part;
+    const sheet = this.source(part);
+    const found = findCell(sheet, row, col);
+    const xf = items("cellXfs", "xf")[Number(found.style || 0)];
+    const font = items("fonts", "font")[Number(/\bfontId="(\d+)"/.exec(xf ?? "")?.[1] ?? 0)];
+    if (!xf || !font) throw new Refused("The style of this cell can’t be changed.");
+    const on = this.formats[Number(found.style || 0)]?.style?.[kind];
+    const rest = (font.endsWith("/>") && !font.includes("><") ? "<font></font>" : font).replace(new RegExp(`<${tag}(?:\\s[^>]*)?/>|<${tag}(?:\\s[^>]*)?></${tag}>`), "");
+    // Excel wants these three in this order, before the size and the name.
+    const next = on ? rest : tag === "b" ? rest.replace("<font>", "<font><b/>") : tag === "i" ? rest.replace(/<font>(<b(?:\s[^>]*)?\/>)?/, "<font>$1<i/>") : rest.replace(/<font>((?:<(?:b|i|strike|condense|extend|outline|shadow)(?:\s[^>]*)?\/>)*)/, "<font>$1<u/>");
+    const fontId = place("fonts", "font", next);
+    const tagged = xf.replace(/^<xf\b([^>]*?)(\/?)>/, (_, attrs: string, end: string) => `<xf${attrs.replace(/\s(?:fontId|applyFont)="[^"]*"/g, "")} fontId="${fontId}" applyFont="1"${end}>`);
+    const id = place("cellXfs", "xf", tagged);
+    const p = found.prefix;
+    const old = sheet.slice(found.start, found.end);
+    const cell = old.startsWith(`<${p}c`) ? old.replace(/^<[^>]*?(?=\/?>)/, (open) => `${open.replace(/\ss="\d+"/, "").trimEnd()} s="${id}"`) : `<${p}c r="${colName(col)}${row + 1}" s="${id}"/>`;
+    this.changed.set(this.stylesPart, styles);
+    this.changed.set(part, sheet.slice(0, found.start) + found.before + cell + found.after + sheet.slice(found.end));
+    this.readStyles(parseXml(styles));
+    this.forget(index);
   }
 
   save() {
     const encoder = new TextEncoder();
-    return this.zip.replace(new Map([...this.changed].map(([part, text]) => [part, encoder.encode(text)])));
+    return this.zip.replace(new Map([...this.changed].map(([part, text]) => [part, text === null ? null : encoder.encode(text)])));
   }
 
   /** Charts carry a copy of their numbers, but it can be missing or out of date, so they get the ones in the cells. */
@@ -473,6 +587,20 @@ export class Workbook {
   }
 }
 
+const escapeText = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const isPercent = (code: string) => code.replace(/"[^"]*"|\\./g, "").includes("%");
+/** Excel writes functions added after 2007 with this in front, and shows them without it. */
+const NEWER = /_xlfn\.(?:_xlws\.)?/g;
+const LATER = /^(CONCAT|IFNA|IFS|MAXIFS|MINIFS|SWITCH|TEXTJOIN|XLOOKUP|XMATCH|XOR|DAYS|STDEV\.[SP]|VAR\.[SP]|RANK\.(EQ|AVG)|PERCENTILE\.(INC|EXC)|QUARTILE\.(INC|EXC)|MODE\.SNGL|CEILING\.MATH|FLOOR\.MATH|NUMBERVALUE|ISFORMULA|UNICODE|UNICHAR|PDURATION|RRI|ISOWEEKNUM)$/;
+
+/** A typed formula the way Excel stores it: names and cells in capitals, newer functions marked. Words in quotes stay as they are. */
+const tidyFormula = (typed: string) =>
+  typed.split(/("(?:[^"]|"")*"|'(?:[^']|'')*')/).map((part, i) =>
+    i % 2 ? part : part
+      .replace(/[a-z][\w.]*(?=\s*\()/gi, (name) => { const upper = name.toUpperCase(); return LATER.test(upper) ? `_xlfn.${upper}` : upper; })
+      .replace(/(?<![\w.])\$?[a-z]{1,3}\$?\d+(?![\w(])/gi, (ref) => ref.toUpperCase()),
+  ).join("");
+
 /** A cell's own style with that of its rules on top. */
 function dressed(base: CellStyle | undefined, rule: CellStyle | undefined): CellStyle | undefined {
   if (!rule) return base;
@@ -487,10 +615,16 @@ function lastOf(keys: Iterable<number>): [number] {
   return [last];
 }
 
+function readArea(ref: string): Merge {
+  const [from, to = from] = ref.split(":").map(parseRef);
+  return { top: from!.row, left: from!.col, bottom: to!.row, right: to!.col };
+}
+
 function readCells(xml: string) {
   const rows = new Map<number, Map<number, Raw>>();
   const heights = new Map<number, number>();
   const sharers = new Map<string, { formula: string; row: number; col: number }>();
+  const spread: string[] = [];
   let maxCol = 0;
   let maxRow = 0;
   let count = 0;
@@ -530,6 +664,10 @@ function readCells(xml: string) {
           if (written && shares !== undefined) sharers.set(shares, { formula: written, row, col });
           else if (shares !== undefined) cell.shares = shares;
           cell.formula = written || "shared formula";
+          cell.fixed = get(formula[1]!, "t") !== undefined && get(formula[1]!, "t") !== "normal";
+          // The other cells an array formula fills only hold results.
+          const area = shares === undefined ? get(formula[1]!, "ref") : undefined;
+          if (area) spread.push(area);
         }
       }
     }
@@ -545,7 +683,7 @@ function readCells(xml: string) {
       break;
     }
   }
-  return { rows, heights, maxCol, maxRow, sharers, cut };
+  return { rows, heights, maxCol, maxRow, sharers, spread: spread.map(readArea), cut };
 }
 
 /** The value a cell was saved with. */

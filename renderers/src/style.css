@@ -582,6 +582,19 @@ a {
   color: var(--accent);
   padding: 0 0.3em;
 }
+.marks {
+  display: flex;
+  align-self: center;
+  margin: -10px 0;
+}
+.cell-bar .marks button {
+  margin: 0;
+  width: 36px;
+  height: 40px;
+  padding: 0;
+  border-radius: 18px;
+  color: var(--ink);
+}
 .format-bar {
   width: fit-content;
   align-items: center;
@@ -600,7 +613,7 @@ a {
 .format-bar button:active {
   background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
-.format-bar button[aria-pressed="true"] {
+:is(.format-bar, .marks) button[aria-pressed="true"] {
   color: var(--accent);
 }
 .format-bar select {
@@ -703,6 +716,63 @@ a {
 }
 .slides {
   padding: 0 8px;
+}
+
+/* The words of a slide, as a list of fields */
+.slide-words {
+  position: fixed;
+  z-index: 5;
+  left: 12px;
+  right: 12px;
+  bottom: calc(max(var(--bottom), var(--keyboard, 0px)) + 8px);
+  max-width: 40rem;
+  max-height: 45vh;
+  margin: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px 16px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--ink) 5%, var(--surface));
+  box-shadow:
+    0 0 0 0.5px var(--line),
+    0 4px 18px rgb(0 0 0 / 0.12);
+  font-size: calc(15px * var(--text-scale));
+}
+.slide-words header {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink2);
+}
+.slide-words button {
+  margin: -10px;
+  padding: 10px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 500;
+}
+.slide-words textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: max(16px, 1em);
+  line-height: 1.4;
+  resize: none;
+  overflow: hidden;
+}
+.slide-words textarea:focus {
+  outline: 2px solid var(--accent);
+}
+.slide-words textarea:disabled {
+  color: var(--ink2);
 }
 
 /* Changing a text file */

@@ -8,7 +8,8 @@ const HEAD_HEIGHT = 24;
 const OVERSCAN = 240;
 const FONT = 14.67;
 
-export type GridEvents = { onEdit?(row: number, col: number, value: string): void };
+export type Mark = "bold" | "italic" | "underline";
+export type GridEvents = { onEdit?(row: number, col: number, value: string): void; onMark?(row: number, col: number, kind: Mark): void };
 
 /** A cell with nothing but a web address in it is a link as well. */
 const linkOf = (cell: Cell | undefined) => cell?.link ?? /^(?:https?:\/\/|www\.)\S+$/i.exec(cell?.text.trim() ?? "")?.[0];
@@ -371,9 +372,20 @@ export class Grid {
     const link = linkOf(cell);
     if (link) this.bar.append(el("a", { href: link, textContent: link.startsWith("#") ? "Go there" : "Open link" }));
     if (this.editing) {
+      if (this.table.canEdit?.(row, col) && this.events.onMark) this.bar.append(this.marks(row, col, cell?.style));
       if (this.table.canEdit?.(row, col)) this.bar.append(el("button", { textContent: "Change", onclick: () => this.edit() }));
-      else if (cell?.formula) this.bar.append(el("span", { className: "none", textContent: "Calculated" }));
+      else this.bar.append(el("span", { className: "none", textContent: cell?.formula ? "Calculated" : "Locked" }));
     }
+  }
+
+  private marks(row: number, col: number, style: Cell["style"]) {
+    const button = (label: string, kind: Mark, look: string) => {
+      const node = el("button", { textContent: label, style: look, onclick: () => this.events.onMark!(row, col, kind) });
+      node.setAttribute("aria-label", kind[0]!.toUpperCase() + kind.slice(1));
+      node.setAttribute("aria-pressed", String(style?.[kind] ?? false));
+      return node;
+    };
+    return el("span", { className: "marks" }, button("B", "bold", "font-weight:700"), button("I", "italic", "font-style:italic"), button("U", "underline", "text-decoration:underline"));
   }
 
   private edit() {

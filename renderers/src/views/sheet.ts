@@ -1,14 +1,17 @@
 import { read, utils, type WorkSheet } from "xlsx";
 import { send } from "../host";
-import { Grid } from "../lib/grid";
+import { readCsv, setCsvCell } from "../lib/csv";
+import { Grid, type Mark } from "../lib/grid";
+import { say } from "../lib/links";
 import { printTable } from "../lib/printTable";
 import type { Table } from "../lib/table";
 import { decodeText } from "../lib/text";
-import { Workbook } from "../lib/xlsx";
-import { type Opener, type View } from "../view";
+import { rewritable } from "../lib/textEdit";
+import { Refused, Workbook } from "../lib/xlsx";
+import { OpenError, type Opener, type View } from "../view";
 
 export const open: Opener = async ({ bytes, ext }, root) => {
-  if (["csv", "tsv", "tab"].includes(ext)) return showTables(root, [csvTable(decodeText(bytes).text, ext === "csv" ? undefined : "\t")], []);
+  if (["csv", "tsv", "tab"].includes(ext)) return showCsv(root, bytes, ext === "csv" ? undefined : "\t");
   if (["xlsx", "xlsm", "xltx", "xltm"].includes(ext) && bytes[0] === 0x50) {
     const book = new Workbook(bytes);
     const order = book.sheets.flatMap((sheet, i) => (sheet.hidden ? [] : [i]));
@@ -33,12 +36,18 @@ export const open: Opener = async ({ bytes, ext }, root) => {
               book.setCell(order[at]!, row, col, value);
               cache.delete(order[at]!);
             },
+            mark: book.canMark
+              ? (at, row, col, kind) => {
+                  book.mark(order[at]!, row, col, kind);
+                  cache.delete(order[at]!);
+                }
+              : undefined,
             save: () => book.save(),
           },
       (name) => book.names.get(name.toLowerCase()),
     );
   }
-  const book = read(bytes, { dense: true, cellStyles: true, cellNF: true });
+  const book = readOlder(bytes);
   const notes = ext === "xls" || ext === "xlsb" ? ["This is an older format. Values and layout are shown, most colours and borders are not."] : ["Values and layout are shown, most colours and borders are not."];
   return showTables(
     root,
@@ -47,19 +56,60 @@ export const open: Opener = async ({ bytes, ext }, root) => {
   );
 };
 
-type Editing = { edit(sheet: number, row: number, col: number, value: string): void; save(): Uint8Array };
+function readOlder(bytes: Uint8Array) {
+  try {
+    return read(bytes, { dense: true, cellStyles: true, cellNF: true });
+  } catch (error) {
+    if (/password|encrypt/i.test(String(error))) throw new OpenError("password", "This workbook is locked with a password, in an older way Octavo can’t open.");
+    throw error;
+  }
+}
+
+function showCsv(root: HTMLElement, bytes: Uint8Array, separator?: string) {
+  const file = rewritable(bytes);
+  let text = file?.text ?? decodeText(bytes).text;
+  let csv = readCsv(text, separator, file !== undefined);
+  const table = () => {
+    const shown = plainTable("", csv.rows, csv.rows.reduce((max, row) => Math.max(max, row.length), 1));
+    // A few empty rows and a column, so there is room to add something.
+    return file ? { ...shown, rows: shown.rows + 5, cols: shown.cols + 1, canEdit: () => true, editValue: (row: number, col: number) => csv.rows[row]?.[col] ?? "" } : shown;
+  };
+  let now = table();
+  return showTables(root, [now], file ? [] : ["This file is too large or in too old an encoding to be changed here."], () => now, file && {
+    edit: (_, row, col, value) => {
+      text = setCsvCell(text, csv, row, col, value);
+      csv = readCsv(text, csv.separator, true);
+      now = table();
+    },
+    save: () => file.encode(text),
+  });
+}
+
+type Editing = {
+  /** Throws a Refused when the value can't be stored without doing harm. */
+  edit(sheet: number, row: number, col: number, value: string): void;
+  /** Turns bold, italic or underline on or off for a cell. */
+  mark?(sheet: number, row: number, col: number, kind: Mark): void;
+  save(): Uint8Array;
+};
 
 /** Shows a set of tables one at a time, with search across all of them. */
 export function showTables(root: HTMLElement, tables: (Table | { name: string })[], notes: string[], load = (i: number) => tables[i] as Table, editing?: Editing, nameOf?: (name: string) => string | undefined): View {
   let current = 0;
   const grid = new Grid({
-    onEdit: (row, col, value) => {
-      if (!editing) return;
-      editing.edit(current, row, col, value);
-      grid.update(load(current));
-      send({ type: "dirty", dirty: true });
-    },
+    onEdit: (row, col, value) => change(() => editing!.edit(current, row, col, value)),
+    onMark: editing?.mark && ((row, col, kind) => change(() => editing.mark!(current, row, col, kind))),
   });
+  const change = (work: () => void) => {
+    try {
+      work();
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      return say(error.message);
+    }
+    grid.update(load(current));
+    send({ type: "dirty", dirty: true });
+  };
   grid.mount(root);
   const show = (index: number) => {
     current = index;
@@ -122,61 +172,6 @@ export function showTables(root: HTMLElement, tables: (Table | { name: string })
       showHit();
     },
   };
-}
-
-function csvTable(text: string, given?: string): Table {
-  const separator = given ?? guessSeparator(text);
-  const rows = parseCsv(text, separator);
-  const cols = rows.reduce((max, row) => Math.max(max, row.length), 1);
-  return plainTable("", rows, cols);
-}
-
-/** The right separator splits every line into the same number of columns. Plain counting confuses decimal commas with columns. */
-function guessSeparator(text: string) {
-  const lines = parseCsv(text.slice(0, 20000), "\n").slice(0, 40).map((row) => row.join(""));
-  const score = (separator: string) => {
-    const counts = lines.map((line) => line.split(separator).length);
-    const usual = counts.toSorted((a, b) => a - b)[counts.length >> 1] ?? 1;
-    return usual < 2 ? 0 : counts.filter((count) => count === usual).length + Math.min(usual, 50) / 100;
-  };
-  return [";", "\t", ",", "|"].reduce((best, next) => (score(next) > score(best) ? next : best));
-}
-
-function parseCsv(text: string, separator: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let at = 0;
-  if (text.startsWith("sep=")) at = text.indexOf("\n") + 1;
-  while (at < text.length) {
-    if (text[at] === '"') {
-      let value = "";
-      for (at++; at < text.length; at++) {
-        if (text[at] !== '"') value += text[at];
-        else if (text[at + 1] === '"') value += text[at++];
-        else break;
-      }
-      at++;
-      // Anything between the closing quote and the separator still belongs to the value.
-      while (at < text.length && text[at] !== separator && text[at] !== "\n" && text[at] !== "\r") value += text[at++];
-      row.push(value);
-    } else {
-      let end = at;
-      while (end < text.length && text[end] !== separator && text[end] !== "\n" && text[end] !== "\r") end++;
-      row.push(text.slice(at, end));
-      at = end;
-    }
-    if (text[at] === separator) {
-      at++;
-      if (at === text.length) row.push("");
-      else continue;
-    }
-    if (text[at] === "\r" && text[at + 1] === "\n") at++;
-    at++;
-    rows.push(row);
-    row = [];
-  }
-  if (row.length) rows.push(row);
-  return rows;
 }
 
 /** A table of plain strings, with columns sized to fit what is near the top. */

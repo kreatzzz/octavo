@@ -132,6 +132,55 @@ const cases: Case[] = [
       await page.getByText("Wait", { exact: true }).waitFor({ timeout: 3000 });
     },
   },
+  {
+    // A formula typed in, one in bold, one swapped for a number, and one that would go round in circles.
+    file: "formulas.xlsx", kind: "sheet", saveAs: "formulas-typed.xlsx",
+    edit: async (page) => {
+      const put = async (cell: string, value: string) => {
+        await page.locator(`[aria-label^="${cell},"], [aria-label="${cell}"]`).first().click();
+        // A second tap on the same cell opens it straight away.
+        if (!(await page.locator(".cell-bar input").count())) await page.getByRole("button", { name: "Change" }).click();
+        await page.keyboard.press("ControlOrMeta+a");
+        await page.keyboard.type(value);
+        await page.keyboard.press("Enter");
+      };
+      await put("B3", "=sum(b1:b2)*2");
+      await page.locator('[aria-label="B3, 2405"]').waitFor({ timeout: 3000 });
+      for (const name of ["Bold", "Italic", "Underline", "Underline"]) await page.getByRole("button", { name }).click();
+      await put("B3", "=B3+1");
+      await page.locator(".note", { hasText: "its own result" }).waitFor({ timeout: 3000 });
+      // The same the long way round: B4 uses B3.
+      await put("B1", "=B4");
+      await page.locator(".note", { hasText: "its own result" }).waitFor({ timeout: 3000 });
+      await put("B3", "=NOSUCH(1)");
+      await page.locator(".note", { hasText: "can’t work out" }).waitFor({ timeout: 3000 });
+      await put("A1", "1,5");
+    },
+  },
+  {
+    file: "people.csv", kind: "sheet",
+    edit: async (page) => {
+      await page.getByText("Reader 1, Esq.", { exact: true }).click();
+      await page.getByRole("button", { name: "Change" }).click();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type('Aldus "the elder", printer');
+      await page.keyboard.press("Enter");
+      await page.getByText('Aldus "the elder", printer', { exact: true }).first().waitFor({ timeout: 3000 });
+    },
+  },
+  {
+    file: "slides.pptx", kind: "slides",
+    edit: async (page) => {
+      await page.getByText("How it is folded", { exact: true }).click();
+      const field = page.locator(".slide-words textarea:focus");
+      await field.waitFor({ timeout: 3000 });
+      await field.fill("Changed & <kept>");
+      await page.screenshot({ path: `${shots}/slide-words.png` });
+      await page.keyboard.press("Enter");
+      await page.getByRole("button", { name: "Done" }).click();
+      await page.locator("[data-slide-index='1']").getByText("Changed & <kept>", { exact: true }).waitFor({ timeout: 5000 });
+    },
+  },
   { file: "notes.txt", kind: "text", edit: async (page) => page.locator("textarea").evaluate((area: HTMLTextAreaElement) => { area.setRangeText("Changed: ", 0, 0); area.dispatchEvent(new Event("input")); }) },
   { file: "utf16.txt", kind: "text", edit: async (page) => page.locator("textarea").evaluate((area: HTMLTextAreaElement) => { area.setRangeText("Changed: ", 0, 0); area.dispatchEvent(new Event("input")); }) },
   { file: "readme.md", kind: "markdown", edit: async (page) => page.locator("textarea").evaluate((area: HTMLTextAreaElement) => { area.setRangeText("Changed: ", 0, 0); area.dispatchEvent(new Event("input")); }) },
@@ -300,6 +349,7 @@ async function run(browser: Browser, test: Case, index: number): Promise<string[
     console.log(`${problems.length ? "FAIL" : "ok  "} ${test.file} ${test.dark ? "dark " : ""}${time} ms${problems.map((p) => `\n       ${p}`).join("")}`);
   } catch (error) {
     problems.push(String(error));
+    await page.screenshot({ path: `${shots}/failed-${test.file}.png` });
     console.log(`FAIL ${test.file}\n       ${problems.join("\n       ")}`);
   }
   await context.close();

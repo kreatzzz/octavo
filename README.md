@@ -34,7 +34,7 @@ It works offline. There are no accounts, no ads, no tracking and nothing to buy.
 - Opens files from any app, and shares, prints or saves copies.
 - Follows links inside documents, and asks before opening web pages, email or phone numbers in another app.
 - Search, contents, page numbers, zoom, dark mode, tablet layouts. It returns to where you stopped.
-- Small changes: highlight, draw, write notes, sign and fill in forms in a PDF, and turn, move or delete its pages. Change text files, spreadsheet cells and paragraphs in Word documents.
+- Small changes: highlight, draw, write notes, sign and fill in forms in a PDF, and turn, move or delete its pages. Write in Word documents, with bold, italic, underline and headings. Change cells and formulas in Excel files, cells in CSV files, the words on PowerPoint slides, and text files.
 - Changes only touch what you changed, and are saved as a copy unless you choose otherwise.
 - Looks inside zip, tar and 7z archives and opens what's there.
 - A file it doesn't know can still be read as text or bytes, or passed to another app.

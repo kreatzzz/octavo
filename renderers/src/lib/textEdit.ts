@@ -37,12 +37,20 @@ function encodeLike(text: string, encoding: string, marked: boolean): Uint8Array
   return new Uint8Array(out.buffer);
 }
 
-/** The editing half of a view, or nothing when the file couldn't be written back just as it was. */
-export function textEditing(bytes: Uint8Array, root: HTMLElement): Pick<View, "setEditing" | "save"> | undefined {
+/** The text of a file and the way to turn it back into bytes, or nothing when it couldn't be written back just as it was. */
+export function rewritable(bytes: Uint8Array): { text: string; encode(next: string): Uint8Array } | undefined {
   if (bytes.length > LIMIT) return;
   const { text, encoding } = decodeText(bytes);
   if (!["utf-8", "utf-16le", "utf-16be"].includes(encoding)) return;
   const marked = encoding === "utf-8" ? bytes[0] === 0xef && bytes[1] === 0xbb : (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+  return { text, encode: (next) => encodeLike(next, encoding, marked) };
+}
+
+/** The editing half of a view. */
+export function textEditing(bytes: Uint8Array, root: HTMLElement): Pick<View, "setEditing" | "save"> | undefined {
+  const file = rewritable(bytes);
+  if (!file) return;
+  const { text, encode } = file;
   let area: HTMLTextAreaElement | undefined;
   return {
     setEditing(on) {
@@ -59,6 +67,6 @@ export function textEditing(bytes: Uint8Array, root: HTMLElement): Pick<View, "s
       document.body.append(area);
       area.scrollTop = start * area.scrollHeight;
     },
-    save: async () => encodeLike(area ? replaceText(text, area.value) : text, encoding, marked),
+    save: async () => encode(area ? replaceText(text, area.value) : text),
   };
 }

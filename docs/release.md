@@ -2,7 +2,14 @@ A first test version. It opens most everyday files, but it is young: keep your o
 
 It has been tested on an Android emulator and iPhone and iPad simulators, not on real phones yet.
 
-New in 0.1.1: conditional colours, scales and bars in Excel files. On iPhone and iPad, search arrows and sound buttons respond to every tap, the current match stands out, the time moves while a sound plays, and the place you stopped is saved sooner.
+**New in 0.2.0**
+
+- A new home page: covers of your files, buttons for each kind, dates, and a way to find a file by name.
+- Links work in every format. Links inside a file go to the right heading, page, slide or cell. Web, email and phone links ask first.
+- On Android, share several files to Octavo at once. Files that another app hands over without a type open too.
+- Word: bold, italic, underline and headings, and new paragraphs. Text in boxes, form fields and links no longer goes missing.
+- Excel: type formulas, and make cells bold, italic or underlined. CSV files and the words on PowerPoint slides can be changed too.
+- A thousand and more real documents were tried, and many small faults fixed. One could make Excel offer to repair a file changed in Octavo.
 
 **Android 9 or later**
 

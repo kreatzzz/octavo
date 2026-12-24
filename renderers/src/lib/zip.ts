@@ -96,8 +96,8 @@ export class Zip {
     return entry.offset + 30 + this.view.getUint16(entry.offset + 26, true) + this.view.getUint16(entry.offset + 28, true);
   }
 
-  /** Returns a new file in which only the given entries differ. */
-  replace(changes: Map<string, Uint8Array>): Uint8Array<ArrayBuffer> {
+  /** Returns a new file in which only the given entries differ. An entry given as null is left out. */
+  replace(changes: Map<string, Uint8Array | null>): Uint8Array<ArrayBuffer> {
     const parts: Uint8Array[] = [];
     const index: Uint8Array[] = [];
     let at = 0;
@@ -106,6 +106,7 @@ export class Zip {
       at += part.length;
     };
     for (const entry of this.entries.values()) {
+      if (changes.get(entry.name) === null) continue;
       const start = this.dataStart(entry);
       const local = this.bytes.slice(entry.offset, start);
       const header = entry.header.slice();

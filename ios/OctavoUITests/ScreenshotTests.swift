@@ -192,6 +192,17 @@ final class ScreenshotTests: XCTestCase {
         if let screens { try sheet.after.write(to: screens.appending(path: "formulas-edited.xlsx")) }
     }
 
+    func testChangesSlides() throws {
+        let slides = try changed("slides.pptx") { app in
+            app.webViews.staticTexts["The octavo"].firstMatch.tap()
+            type("Zebra", in: app)
+            picture("slide-words")
+            app.webViews.buttons["Done"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        XCTAssertNotEqual(slides.before, slides.after)
+    }
+
     func testSharesSavesAndPrints() throws {
         let app = try open("budget.xlsx")
         XCTAssertEqual(outcome(app), "reader-ready")

@@ -136,6 +136,23 @@ class EverydayTest : OnDevice() {
     }
 
     @Test
+    fun changesSlides() {
+        open("slides.pptx")
+        tapTool("Edit")
+        Thread.sleep(500)
+        find("The octavo").click()
+        Thread.sleep(1500)
+        type("Zebra")
+        picture("edit-slides", 1000)
+        onPage("Done").let { device.click(it.x, it.y) }
+        Thread.sleep(1500)
+        val file = replaceOriginal("slides.pptx")
+        ZipFile(file).use { zip -> assertTrue("Zebra" in zip.getInputStream(zip.getEntry("ppt/slides/slide1.xml")).readBytes().decodeToString()) }
+        picture("edit-slides-saved", 1500)
+        back()
+    }
+
+    @Test
     fun savesCopy() {
         open("readme.md")
         tapTool("More")
