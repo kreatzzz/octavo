@@ -21,8 +21,29 @@ struct ReaderView: View {
     private var hasBar: Bool { !searching && reader.failure == nil && (!reader.editing || reader is PdfReader) }
     private var shown: Bool { reader.controls || reader.editing || reader.failure != nil }
 
+    // The view is put together in steps, because the compiler gives up on one long chain.
     var body: some View {
-        @Bindable var reader = reader
+        asking
+        .onChange(of: reader.place) { if let place = reader.place { app.library.setPlace(reader.doc.id, label: place.label, fraction: place.fraction) } }
+        // Once, when a file is first read. A locked file keeps its face to itself.
+        .task(id: reader.ready) {
+            guard reader.ready, !reader.asksPassword, !FileManager.default.fileExists(atPath: app.library.cover(of: reader.doc.id).path) else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            if !Task.isCancelled, let picture = await reader.cover(480) { app.library.setCover(reader.doc.id, picture) }
+        }
+        .task {
+            guard app.unsaved == reader else { return }
+            try? await Task.sleep(for: .milliseconds(700))
+            if Task.isCancelled { return }
+            app.unsaved = nil
+            saving = true
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(reader.failure != nil ? "reader-failed" : reader.ready ? "reader-ready" : "reader-opening")
+        .accessibilityAction(named: shown ? "Hide controls" : "Show controls") { reader.controls.toggle() }
+    }
+
+    private var page: some View {
         GeometryReader { space in
             Group {
                 if let failure = reader.failure { CannotOpen(reader: reader, failure: failure) }
@@ -38,6 +59,10 @@ struct ReaderView: View {
             }
             .onChange(of: "\(space.safeAreaInsets) \(space.size)", initial: true) { settle(space) }
         }
+    }
+
+    private var framed: some View {
+        page
         .overlay { if !reader.shown && reader.failure == nil { Waiting() } }
         .overlay(alignment: .bottom) {
             if searching { SearchBar(reader: reader) { searching = false; reader.find("") } }
@@ -52,12 +77,20 @@ struct ReaderView: View {
         .toolbar(shown && hasBar ? .visible : .hidden, for: .bottomBar)
         .statusBarHidden(!shown)
         .animation(.smooth, value: shown)
+    }
+
+    private var panels: some View {
+        framed
         .inspector(isPresented: $contents) {
             OutlineList(reader: reader) { reader.go(to: $0); if size.width < 700 { contents = false } }
                 .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $details) { DetailsSheet(reader: reader) }
         .sheet(isPresented: $pages) { if let pdf = reader as? PdfReader { PagesSheet(reader: pdf) } }
+    }
+
+    private var asking: some View {
+        panels
         .alert("Go to page", isPresented: $jumping) {
             TextField("1 to \(reader.place?.count ?? 1)", text: $jump).keyboardType(.numberPad)
             Button("Go") { if let page = Int(jump), page > 0, page <= reader.place?.count ?? 0 { reader.go(toIndex: page - 1) }; jump = "" }
@@ -76,23 +109,6 @@ struct ReaderView: View {
             Button("Leave without saving", role: .destructive) { app.leave(reader) }
             Button("Keep editing", role: .cancel) {}
         }
-        .onChange(of: reader.place) { if let place = reader.place { app.library.setPlace(reader.doc.id, label: place.label, fraction: place.fraction) } }
-        // Once, when a file is first read. A locked file keeps its face to itself.
-        .task(id: reader.ready) {
-            guard reader.ready, !reader.asksPassword, !FileManager.default.fileExists(atPath: app.library.cover(of: reader.doc.id).path) else { return }
-            try? await Task.sleep(for: .milliseconds(900))
-            if !Task.isCancelled, let picture = await reader.cover(480) { app.library.setCover(reader.doc.id, picture) }
-        }
-        .task {
-            guard app.unsaved == reader else { return }
-            try? await Task.sleep(for: .milliseconds(700))
-            if Task.isCancelled { return }
-            app.unsaved = nil
-            saving = true
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(reader.failure != nil ? "reader-failed" : reader.ready ? "reader-ready" : "reader-opening")
-        .accessibilityAction(named: shown ? "Hide controls" : "Show controls") { reader.controls.toggle() }
     }
 
     /// The document keeps its margins when the controls hide, so the text under the eye doesn't jump.
