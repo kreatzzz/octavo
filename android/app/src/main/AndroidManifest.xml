@@ -145,9 +145,20 @@
                 <data android:scheme="content" />
                 <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/*" />
+                <data android:mimeType="message/*" />
+                <data android:mimeType="model/*" />
+                <data android:mimeType="chemical/*" />
+                <data android:mimeType="binary/*" />
+            </intent-filter>
+            <!-- Files that come without any type. -->
+            <intent-filter android:label="@string/try_opening">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>

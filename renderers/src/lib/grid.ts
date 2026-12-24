@@ -2,13 +2,16 @@
 // so scrolling stays with the finger even while new cells are being drawn.
 import { send } from "../host";
 import { el, px } from "../view";
-import { type Table, barImage, colName } from "./table";
+import { type Cell, type Table, barImage, colName } from "./table";
 
 const HEAD_HEIGHT = 24;
 const OVERSCAN = 240;
 const FONT = 14.67;
 
 export type GridEvents = { onEdit?(row: number, col: number, value: string): void };
+
+/** A cell with nothing but a web address in it is a link as well. */
+const linkOf = (cell: Cell | undefined) => cell?.link ?? /^(?:https?:\/\/|www\.)\S+$/i.exec(cell?.text.trim() ?? "")?.[0];
 
 export class Grid {
   readonly root: HTMLElement;
@@ -222,7 +225,9 @@ export class Grid {
 
   private *cell(row: number, col: number, ox: number, oy: number) {
     const { table, zoom, colAt, rowAt } = this;
-    const cell = table.cell(row, col);
+    let cell = table.cell(row, col);
+    // Nobody can read more than this in one cell, and measuring a megabyte of text for each would never end.
+    if (cell && cell.text.length > 4000) cell = { ...cell, text: cell.text.slice(0, 4000) };
     const merge = this.mergeAt.get(this.id(row, col));
     const left = colAt[col]!;
     const top = rowAt[row]!;
@@ -276,7 +281,7 @@ export class Grid {
       if (style?.indent) span.style.paddingLeft = px(style.indent * 9 * zoom);
       node.append(span);
     }
-    if (cell?.link) node.classList.add("linked");
+    if (linkOf(cell)) node.classList.add("linked");
     if (this.hits.has(this.id(row, col))) node.classList.add("hit");
     if (isSelected) {
       node.classList.add("selected");
@@ -363,7 +368,8 @@ export class Grid {
     if (!value.textContent) value.append(el("span", { className: "none", textContent: "Empty" }));
     this.bar.replaceChildren(ref, value);
     if (cell?.formula) value.append(el("span", { className: "none", textContent: `  ${cell.text || "saved without a result"}` }));
-    if (cell?.link) this.bar.append(el("a", { href: cell.link, textContent: "Open link" }));
+    const link = linkOf(cell);
+    if (link) this.bar.append(el("a", { href: link, textContent: link.startsWith("#") ? "Go there" : "Open link" }));
     if (this.editing) {
       if (this.table.canEdit?.(row, col)) this.bar.append(el("button", { textContent: "Change", onclick: () => this.edit() }));
       else if (cell?.formula) this.bar.append(el("span", { className: "none", textContent: "Calculated" }));

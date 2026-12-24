@@ -203,7 +203,7 @@ private fun Latest(entry: Entry, library: Library, onOpen: (Entry) -> Unit, onSh
                 Text(entry.name, maxLines = 4, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
                 Text(about(entry, library), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 if (entry.place.isNotEmpty()) Text(entry.place, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"))
-                if (entry.fraction > 0.01f) LinearWavyProgressIndicator({ entry.fraction }, Modifier.fillMaxWidth().clearAndSetSemantics {})
+                if (entry.fraction > 0.01f && entry.place.isNotEmpty()) LinearWavyProgressIndicator({ entry.fraction }, Modifier.fillMaxWidth().clearAndSetSemantics {})
             }
         }
     }

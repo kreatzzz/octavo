@@ -51,7 +51,7 @@ class OpenFilesTest : OnDevice() {
         assertTrue("finds by name", device.wait(Until.gone(By.text("octavo.pdf")), 5_000) && device.hasObject(By.text("history.docx")))
         picture("home-find")
         tapTool("Close search")
-        device.findObject(By.desc("Settings")).click()
+        tapTool("Settings")
         assertTrue(device.wait(Until.hasObject(By.text("Appearance")), 5_000))
         picture("settings")
         device.pressBack()

@@ -258,7 +258,7 @@ export class Odf {
       case "note": {
         const body = child(node, "note-body");
         const mark = el("sup", { textContent: child(node, "note-citation")?.textContent ?? String(++this.notes) });
-        mark.title = body?.textContent ?? "";
+        mark.dataset.note = body?.textContent?.trim() ?? "";
         into.append(mark);
         break;
       }
@@ -281,9 +281,17 @@ export class Odf {
       case "change-end":
         this.missing.add("Tracked changes are shown as if they were accepted.");
         break;
-      case "soft-page-break":
       case "bookmark":
       case "bookmark-start":
+      case "reference-mark":
+      case "reference-mark-start":
+        into.append(el("span", { id: attr(node, "name") ?? "" }));
+        break;
+      case "bookmark-ref":
+      case "reference-ref":
+        this.inline(node, into.appendChild(el("a", { href: `#${attr(node, "ref-name")}` })));
+        break;
+      case "soft-page-break":
       case "bookmark-end":
         break;
       default:
@@ -311,6 +319,8 @@ export class Odf {
     if (text) this.blocks(text, box);
     for (const table of children(node, "table")) box.append(this.table(table));
     if (node.localName === "g") for (const part of node.children) this.inlineNode(part, box);
+    const target = attr(descendants(child(node, "event-listeners"), "event-listener")[0], "href");
+    if (target) box.append(el("a", { className: "cover", href: target }));
     return box;
   }
 }

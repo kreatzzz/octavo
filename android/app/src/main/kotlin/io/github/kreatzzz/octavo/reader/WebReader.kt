@@ -146,7 +146,7 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
             "place" -> place = Place(message.getString("label"), message.optDouble("fraction", 0.0).toFloat(), message.getInt("index"), message.getInt("count"))
             "found" -> found = Found(message.getInt("current"), message.getInt("count"))
             "tap" -> if (!editing) controls = !controls
-            "link" -> link = message.getString("url")
+            "link" -> follow(message.getString("url"))
             "dirty" -> dirty = message.getBoolean("dirty")
             "printable" -> printable?.complete(Unit)
             "saved" -> {

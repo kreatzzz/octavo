@@ -55,6 +55,14 @@ class Reader: Identifiable, Hashable {
     var controls = true
     /// A web, mail or phone link someone tapped, waiting for a yes before leaving the app.
     var link: URL?
+    /// Something short to tell the person, shown once.
+    var message: String?
+
+    /// Only web, mail and phone links may leave. Anything else could start something in another app, or points to a file that isn't here.
+    func follow(_ url: URL?) {
+        if let url, ["http", "https", "mailto", "tel", "sms"].contains(url.scheme?.lowercased() ?? "") { link = url }
+        else { message = "This link leads to another file or app, so Octavo can’t follow it." }
+    }
 
     init(_ doc: OpenDoc) { self.doc = doc }
 

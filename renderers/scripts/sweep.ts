@@ -24,6 +24,7 @@ async function open(name: string) {
   const problems: string[] = [];
   await page.exposeFunction("fromPage", (json: string) => void messages.push(JSON.parse(json) as ToHost));
   await page.addInitScript(() => { window.OctavoHost = { postMessage: (json) => (window as unknown as { fromPage(json: string): void }).fromPage(json) }; });
+  page.on("console", (line) => { if (line.type() === "error" && process.env.LOUD) console.log(name, line.text().slice(0, 600)); });
   page.on("pageerror", (error) => problems.push(`threw ${error.message.split("\n")[0]}`));
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());

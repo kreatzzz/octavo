@@ -3,6 +3,7 @@ import { type FromHost, type OpenRequest, type Theme, send, sendFile } from "./h
 import { Finder } from "./lib/finder";
 import { isLockedOffice } from "./lib/zip";
 import { OpenError, type Opener, type View, el } from "./view";
+import { follow, quiet, say } from "./lib/links";
 
 const openers: Record<string, () => Promise<{ open: Opener }>> = {
   word: () => import("./views/word"),
@@ -84,8 +85,8 @@ async function open() {
     root.replaceChildren();
     if (error instanceof OpenError) send({ type: "failed", reason: error.reason, detail: error.message, unlock: error.unlock });
     else {
-      console.error(error);
-      send({ type: "failed", reason: "damaged", detail: error instanceof Error ? error.message : String(error) });
+      console.error(error instanceof Error ? error.stack : error);
+      send({ type: "failed", reason: "damaged", detail: "This file is damaged and can’t be shown." });
     }
   }
 }
@@ -165,21 +166,47 @@ async function receive(message: FromHost) {
 
 window.octavo = { receive: (message) => void receive(typeof message === "string" ? (JSON.parse(message) as FromHost) : message) };
 
-// A plain tap shows or hides the app's controls. Links are handed to the app, which asks before leaving.
+const go = (href: string) => follow(href, root, view.jump);
+// Libraries that open links by themselves come through here too.
+window.open = (url) => {
+  if (url) go(String(url));
+  return null;
+};
+// Before anyone else hears of the tap, so nothing can leave the page by itself.
+addEventListener(
+  "click",
+  (event) => {
+    const target = event.target as Element;
+    const hadNote = quiet();
+    const link = target.closest?.("a[href], a[*|href]");
+    const footnote = target.closest?.<HTMLElement>("[data-note]");
+    if (!link && !footnote && !hadNote) return;
+    event.preventDefault();
+    // While text is being changed a tap on a link only puts the cursor there.
+    if (target.closest?.("[contenteditable=plaintext-only]")) return;
+    event.stopPropagation();
+    if (footnote) say(footnote.dataset.note!);
+    else if (link) go(link.getAttribute("href") ?? link.getAttributeNS("http://www.w3.org/1999/xlink", "href") ?? "");
+  },
+  true,
+);
+
+// A plain tap shows or hides the app's controls.
 addEventListener("click", (event) => {
   const target = event.target as Element;
-  const link = target.closest?.("a[href]");
-  if (link) {
-    event.preventDefault();
-    const href = link.getAttribute("href") ?? "";
-    if (href.startsWith("#")) document.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView();
-    else if (/^(https?|mailto|tel):/i.test(href)) send({ type: "link", url: href });
-    return;
-  }
   if (target.closest?.("button, input, textarea, select, summary, label, audio, video, [contenteditable=plaintext-only], [data-no-tap]")) return;
   if (!getSelection()?.isCollapsed) return;
   send({ type: "tap" });
 });
+// On iPhone the keyboard covers the page instead of making it smaller. Whatever sits at the bottom then has to move up.
+const keyboard = () => {
+  const { height, scale, offsetTop } = visualViewport!;
+  const covered = innerHeight - height - offsetTop;
+  document.documentElement.style.setProperty("--keyboard", `${scale < 1.01 && covered > 100 ? covered : 0}px`);
+};
+visualViewport?.addEventListener("resize", keyboard);
+visualViewport?.addEventListener("scroll", keyboard);
+
 addEventListener("submit", (event) => event.preventDefault());
 
 send({ type: "ready" });

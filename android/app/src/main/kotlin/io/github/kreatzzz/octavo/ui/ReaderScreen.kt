@@ -1,5 +1,7 @@
 package io.github.kreatzzz.octavo.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -64,7 +66,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -322,10 +323,14 @@ private fun SaveDialog(reader: Reader, app: Octavo, onClose: () -> Unit) {
 
 @Composable
 private fun LinkDialog(link: String, onClose: () -> Unit) {
-    val handler = LocalUriHandler.current
+    val context = LocalContext.current
     AlertDialog(
         onClose, title = { Text("Open this link?") }, text = { Text(link, maxLines = 6, overflow = TextOverflow.Ellipsis) },
-        confirmButton = { TextButton({ onClose(); runCatching { handler.openUri(link) } }) { Text("Open") } },
+        confirmButton = { TextButton({ onClose(); 
+            // Only an app for this link can open it, and the phone may have none.
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE)) }
+                .onFailure { Toast.makeText(context, "No app on this phone opens that link.", Toast.LENGTH_SHORT).show() }
+        }) { Text("Open") } },
         dismissButton = { TextButton(onClose) { Text("Cancel") } },
     )
 }

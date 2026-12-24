@@ -94,7 +94,7 @@ final class WebReader: Reader {
         case "place": place = Place(label: text("label"), fraction: number("fraction"), index: Int(number("index")), count: Int(number("count")))
         case "found": found = Found(current: Int(number("current")), count: Int(number("count")))
         case "tap": if !editing { controls.toggle() }
-        case "link": link = URL(string: text("url"))
+        case "link": follow(URL(string: text("url")))
         case "dirty": dirty = flag("dirty", in: message)
         case "saved":
             parts.append(Data(base64Encoded: text("part")) ?? Data())

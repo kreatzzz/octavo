@@ -30,7 +30,7 @@ export class Workbook {
   private changed = new Map<string, string>();
   private cells = new Map<number, Cells>();
   private results = new Map<string, Value | undefined>();
-  private names = new Map<string, string>();
+  readonly names = new Map<string, string>();
   private calculator = new Calculator({
     sheet: (name) => this.sheets.findIndex((sheet) => sheet.name.toLowerCase() === name.toLowerCase()),
     cell: (sheet, row, col) => this.valueOf(sheet, row, col),
@@ -153,8 +153,14 @@ export class Workbook {
     const rels = relations(this.zip, part);
     const links = new Map(
       descendants(around, "hyperlink").flatMap((node) => {
-        const target = rels.get(attr(node, "id") ?? "")?.target;
-        return target && /^(https?|mailto):/i.test(target) ? [[(attr(node, "ref") ?? "").split(":")[0]!, target] as const] : [];
+        const place = attr(node, "location");
+        const target = rels.get(attr(node, "id") ?? "")?.target ?? (place && `#${place}`);
+        const [from, to = from] = (attr(node, "ref") ?? "A1").split(":").map((ref) => parseRef(ref));
+        if (!target) return [];
+        // One link can cover a block of cells.
+        const cells: [string, string][] = [];
+        for (let row = from!.row; row <= to!.row && cells.length < 10_000; row++) for (let col = from!.col; col <= to!.col && cells.length < 10_000; col++) cells.push([colName(col) + (row + 1), target]);
+        return cells;
       }),
     );
     // Columns nobody set a width for grow until their numbers fit, rather than show #####.
@@ -214,7 +220,7 @@ export class Workbook {
           return ruled(style?.fill || style?.borders ? { text: "", style } : undefined, row, col);
         }
         const shown = this.shown(index, cell, row, col);
-        const link = links.size ? links.get(colName(col) + (row + 1)) : undefined;
+        const link = (links.size ? links.get(colName(col) + (row + 1)) : undefined) ?? /^HYPERLINK\(\s*"([^"]+)"/i.exec(shown.formula ?? "")?.[1];
         return ruled(link ? { ...shown, link } : shown, row, col);
       },
       colWidth,

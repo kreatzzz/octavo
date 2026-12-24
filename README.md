@@ -32,6 +32,7 @@ It works offline. There are no accounts, no ads, no tracking and nothing to buy.
 ## What it does
 
 - Opens files from any app, and shares, prints or saves copies.
+- Follows links inside documents, and asks before opening web pages, email or phone numbers in another app.
 - Search, contents, page numbers, zoom, dark mode, tablet layouts. It returns to where you stopped.
 - Small changes: highlight, draw, write notes, sign and fill in forms in a PDF, and turn, move or delete its pages. Change text files, spreadsheet cells and paragraphs in Word documents.
 - Changes only touch what you changed, and are saved as a copy unless you choose otherwise.

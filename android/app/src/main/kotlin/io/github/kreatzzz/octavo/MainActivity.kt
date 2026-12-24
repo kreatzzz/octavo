@@ -90,15 +90,32 @@ class MainActivity : ComponentActivity(), Octavo {
     }
 
     private fun receive(intent: Intent) {
-        val uri = when (intent.action) {
-            Intent.ACTION_VIEW -> intent.data
-            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::noteFrom)
-            else -> null
-        } ?: return
-        // Files another app names by path could point into Octavo's own storage.
-        if (uri.scheme != "content" && !uri.toString().startsWith(Uri.fromFile(cacheDir).toString())) return
-        visiting = readers.isEmpty()
-        open(uri)
+        val stream = Intent.EXTRA_STREAM
+        val uris = when (intent.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, stream, Uri::class.java) ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::noteFrom))
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, stream, Uri::class.java).orEmpty()
+            else -> return
+        }.filter { it.scheme == "content" || it.toString().startsWith(Uri.fromFile(cacheDir).toString()) } // Paths could point into Octavo's own storage.
+        when (uris.size) {
+            0 -> message = "The other app didn't hand over a file."
+            1 -> {
+                visiting = readers.isEmpty()
+                open(uris[0])
+            }
+            else -> collect(uris)
+        }
+    }
+
+    /** Several files at once go into the list, where any of them can be picked. */
+    private fun collect(uris: List<Uri>) {
+        message = null
+        lifecycleScope.launch {
+            val failed = uris.asReversed().count { uri -> runCatching { library.open(uri) }.isFailure }
+            while (readers.isNotEmpty() && !readers.last().dirty) readers.removeAt(readers.lastIndex).close()
+            if (failed > 0) message = if (failed == 1) "One of the files can't be reached." else "$failed of the files can't be reached."
+            else if (readers.isNotEmpty()) toast("${uris.size} files added to the list")
+        }
     }
 
     /** Text shared on its own becomes a small file, so it can be read and kept like any other. */

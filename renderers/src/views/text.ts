@@ -1,4 +1,5 @@
 import hljs from "highlight.js/lib/common";
+import { linked } from "../lib/links";
 import { decodeText } from "../lib/text";
 import { textEditing } from "../lib/textEdit";
 import { type Opener, el } from "../view";
@@ -36,6 +37,7 @@ export const open: Opener = async ({ bytes, name, ext }, root) => {
   const plain = PLAIN.has(ext) && !/^(dockerfile|makefile)$/i.test(name);
   const language = LANGUAGES[ext] ?? (/^dockerfile$/i.test(name) ? "bash" : /^makefile$/i.test(name) ? "makefile" : ext);
   const lines = text.split("\n");
+  const findLinks = text.length < 4_000_000;
   const html = !plain && text.length < HIGHLIGHT_LIMIT && hljs.getLanguage(language) ? splitLines(hljs.highlight(text, { language, ignoreIllegals: true }).value) : undefined;
 
   const box = el("div", { className: `lines wrap${plain ? " plain" : ""}` });
@@ -45,7 +47,11 @@ export const open: Opener = async ({ bytes, name, ext }, root) => {
     const block = el("div");
     const size = Math.min(BLOCK, lines.length - at);
     block.style.containIntrinsicSize = `auto ${(size * 1.55).toFixed(2)}em`;
-    if (plain) block.textContent = lines.slice(at, at + size).join("\n");
+    if (plain) {
+      const words = lines.slice(at, at + size).join("\n");
+      if (findLinks && /@|:\/\/|www\./i.test(words)) block.append(...linked(words));
+      else block.textContent = words;
+    }
     else
       for (let i = at; i < at + size; i++) {
         const number = el("span", { className: "number" });

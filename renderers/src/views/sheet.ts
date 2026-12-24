@@ -35,6 +35,7 @@ export const open: Opener = async ({ bytes, ext }, root) => {
             },
             save: () => book.save(),
           },
+      (name) => book.names.get(name.toLowerCase()),
     );
   }
   const book = read(bytes, { dense: true, cellStyles: true, cellNF: true });
@@ -49,7 +50,7 @@ export const open: Opener = async ({ bytes, ext }, root) => {
 type Editing = { edit(sheet: number, row: number, col: number, value: string): void; save(): Uint8Array };
 
 /** Shows a set of tables one at a time, with search across all of them. */
-export function showTables(root: HTMLElement, tables: (Table | { name: string })[], notes: string[], load = (i: number) => tables[i] as Table, editing?: Editing): View {
+export function showTables(root: HTMLElement, tables: (Table | { name: string })[], notes: string[], load = (i: number) => tables[i] as Table, editing?: Editing, nameOf?: (name: string) => string | undefined): View {
   let current = 0;
   const grid = new Grid({
     onEdit: (row, col, value) => {
@@ -83,6 +84,18 @@ export function showTables(root: HTMLElement, tables: (Table | { name: string })
     ownPlace: true,
     goTo: (id) => show(Number(id)),
     goToIndex: show,
+    // Names a cell like Budget!B2 or 'My sheet'!B2:C9, a sheet, or a name the author gave to some cells.
+    jump: (name) => {
+      const place = name.includes("!") ? name : (nameOf?.(name) ?? name);
+      const [, quoted, bare, col, row] = /^(?:(?:'((?:[^']|'')+)'|([^'!]+))[!.])?\$?([A-Z]{1,3})\$?(\d{1,7})(?::.*)?$/i.exec(place) ?? [];
+      const called = (sheet: string) => tables.findIndex((table) => table.name.toLowerCase() === sheet.toLowerCase());
+      const sheet = quoted ?? bare;
+      const at = sheet ? called(sheet.replaceAll("''", "'").replace(/^\$/, "")) : col ? current : called(place);
+      if (at < 0) return false;
+      if (at !== current) show(at);
+      if (col) grid.select(Number(row) - 1, [...col.toUpperCase()].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1);
+      return true;
+    },
     restore: (fraction) => show(Math.min(tables.length - 1, Math.round(fraction * tables.length))),
     setEditing: (on) => grid.setEditing(on),
     print: () => printTable(load(current)),
@@ -190,7 +203,7 @@ export function plainTable(name: string, rows: string[][], cols: number, heading
 
 function sheetTable(name: string, sheet: WorkSheet): Table {
   const range = utils.decode_range(sheet["!ref"] ?? "A1");
-  const data = (sheet["!data"] ?? []) as (({ t: string; w?: string; v?: unknown; f?: string } | undefined)[] | undefined)[];
+  const data = (sheet["!data"] ?? []) as (({ t: string; w?: string; v?: unknown; f?: string; l?: { Target?: string } } | undefined)[] | undefined)[];
   return {
     name,
     rows: Math.max(range.e.r + 1, 30) + 5,
@@ -207,7 +220,7 @@ function sheetTable(name: string, sheet: WorkSheet): Table {
     cell: (row, col) => {
       const cell = data[row]?.[col];
       if (!cell || cell.t === "z") return;
-      return { text: cell.w ?? String(cell.v ?? ""), numeric: cell.t === "n" || cell.t === "d", formula: cell.f };
+      return { text: cell.w ?? String(cell.v ?? ""), numeric: cell.t === "n" || cell.t === "d", formula: cell.f, link: cell.l?.Target };
     },
   };
 }

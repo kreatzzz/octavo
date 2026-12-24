@@ -214,6 +214,45 @@ final class ScreenshotTests: XCTestCase {
         picture("share", wait: 4)
     }
 
+    func testLinks() throws {
+        // The way the Files app and the share sheet hand a file over.
+        let given = XCUIApplication()
+        given.launchArguments = []
+        given.launch()
+        XCTAssertTrue(given.buttons["Open a file"].waitForExistence(timeout: 150))
+        given.open(try XCTUnwrap(fixtures).appending(path: "table.tsv"))
+        XCTAssertEqual(outcome(given), "reader-ready", "a file from another app")
+        picture("from-another-app")
+
+        let word = try open("links.docx")
+        XCTAssertEqual(outcome(word), "reader-ready")
+        let asks = { (app: XCUIApplication) in app.alerts["Open this link?"] }
+        word.webViews.links["Web link"].firstMatch.tap()
+        XCTAssertTrue(asks(word).waitForExistence(timeout: 8), "asks before leaving")
+        XCTAssertTrue(asks(word).staticTexts["https://example.com/paper?a=1&b=2"].exists)
+        picture("link-asks")
+        asks(word).buttons["Cancel"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        word.webViews.links["Jump link"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(word.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 of '")).firstMatch.exists, "goes down to the heading")
+        picture("link-jumped")
+
+        // Each link fills a good part of its half of the page, so one of these taps lands on it.
+        let pdf = try open("links.pdf")
+        XCTAssertEqual(outcome(pdf), "reader-ready")
+        Thread.sleep(forTimeInterval: 1)
+        let tap = { (y: Double) in pdf.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).tap() }
+        for y in [0.36, 0.3, 0.25] where !asks(pdf).waitForExistence(timeout: 1.5) { tap(y) }
+        XCTAssertTrue(asks(pdf).waitForExistence(timeout: 5), "asks before leaving a PDF")
+        asks(pdf).buttons["Cancel"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        let last = pdf.staticTexts["9 of 9"].firstMatch
+        for y in [0.6, 0.64, 0.68] where !last.waitForExistence(timeout: 1.5) { tap(y) }
+        XCTAssertTrue(last.waitForExistence(timeout: 5), "goes to the last page")
+        picture("link-pdf-jumped")
+    }
+
     func testUnlocks() throws {
         for name in ["locked.pdf", "locked.docx", "locked-2007.pptx"] {
             let app = try open(name)

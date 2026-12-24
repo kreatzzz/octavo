@@ -1,14 +1,16 @@
 import "foliate-js/view.js";
 import { type OutlineItem, type Theme, send } from "../host";
+import { follow, quiet, say } from "../lib/links";
 import { OpenError, type Opener } from "../view";
 
 type TocItem = { label?: string; href?: string; subitems?: TocItem[] };
 type Location = { fraction?: number; tocItem?: { label?: string }; location?: { current: number; total: number } };
 type FoliateView = HTMLElement & {
-  book: { toc?: TocItem[]; metadata?: { title?: string | Record<string, string> }; sections: unknown[]; dir?: string };
+  book: { toc?: TocItem[]; metadata?: { title?: string | Record<string, string> }; sections: { createDocument?(): Promise<Document> }[]; dir?: string };
   renderer: HTMLElement & { setStyles?(css: string): void; next(): Promise<void>; prev(): Promise<void> };
   open(file: File): Promise<void>;
   goTo(target: string): Promise<unknown>;
+  resolveNavigation(target: string): { index: number; anchor?(doc: Document): Element | Range | null } | undefined;
   goToFraction(fraction: number): Promise<void>;
   goLeft(): Promise<void>;
   goRight(): Promise<void>;
@@ -40,6 +42,8 @@ export const open: Opener = async ({ bytes, name, request }, root) => {
     const { doc } = (event as CustomEvent<{ doc: Document }>).detail;
     // A tap near either edge turns the page, a tap in the middle shows the controls.
     doc.addEventListener("click", (click) => {
+      // The first tap after a footnote only puts the footnote away.
+      if (quiet() && !(click.target as Element).closest?.("a[href]")) return;
       if ((click.target as Element).closest?.("a[href]") || !doc.getSelection()?.isCollapsed) return;
       const frame = doc.defaultView?.frameElement?.getBoundingClientRect();
       const x = (frame?.left ?? 0) + click.clientX;
@@ -50,7 +54,14 @@ export const open: Opener = async ({ bytes, name, request }, root) => {
   });
   view.addEventListener("external-link", (event) => {
     event.preventDefault();
-    send({ type: "link", url: (event as CustomEvent<{ href_: string }>).detail.href_ });
+    follow((event as CustomEvent<{ href_: string }>).detail.href_, root);
+  });
+  view.addEventListener("link", (event) => {
+    const { a, href } = (event as CustomEvent<{ a: Element; href: string }>).detail;
+    const kind = `${a.getAttributeNS("http://www.idpf.org/2007/ops", "type")} ${a.getAttribute("role")}`;
+    if (!/noteref/.test(kind) && !a.closest("sup") && !a.querySelector("sup")) return;
+    event.preventDefault();
+    void footnote(view, href).then((text) => (text ? say(text) : view.goTo(href)));
   });
   view.addEventListener("relocate", (event) => {
     const { fraction } = (event as CustomEvent<Location>).detail;
@@ -119,6 +130,21 @@ export const open: Opener = async ({ bytes, name, request }, root) => {
     },
   };
 };
+
+/** The words of a footnote, so it can be read without leaving the page. Nothing when the link leads to a whole chapter or can't be read. */
+async function footnote(view: FoliateView, href: string) {
+  try {
+    const place = view.resolveNavigation(href);
+    const doc = place && (await view.book.sections[place.index]?.createDocument?.());
+    let node = doc && place.anchor?.(doc);
+    if (!node || !("closest" in node)) return;
+    node = node.closest("aside, li, p, dd, div, section") ?? node;
+    const text = node.textContent!.replace(/\s+/g, " ").replace(/\s*[↩↑]\ufe0e?\s*$/, "").trim();
+    return text.length < 3000 ? text : undefined;
+  } catch {
+    return;
+  }
+}
 
 const bookCss = (theme: Theme, size: number) => `
   @namespace epub "http://www.idpf.org/2007/ops";

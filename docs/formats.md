@@ -9,7 +9,7 @@ Every kind here has a generated test file in [`fixtures`](../fixtures/make.py), 
 | Format | Android | iPhone and iPad | Can be changed |
 |---|---|---|---|
 | PDF | Good. Dark pages, search, contents, passwords | Good. Search, contents, passwords | Highlight, draw, notes, sign, fill in forms, turn, move and delete pages |
-| Word: docx, docm, dotx | Good for text, tables, pictures, charts, headers and lists. Pages break in slightly different places than in Word. Text boxes, SmartArt and equations may be missing | Same | The words in a paragraph |
+| Word: docx, docm, dotx | Good for text, tables, pictures, charts, headers and lists. Pages break in slightly different places than in Word. Text boxes sit just before the text they belong to. SmartArt, shapes without words and some equations are missing | Same | Words, bold, italic, underline, paragraph styles, adding and removing paragraphs |
 | Excel: xlsx, xlsm, xltx | Good for values, number formats, colours, borders, merged cells, frozen panes, pictures, common charts and conditional colours, scales and bars. No icons in cells, pivot tables as last saved | Same | The value of a cell |
 | Older Excel: xls, xlsb | Simplified: values and column widths, few colours | Same | No |
 | PowerPoint: pptx, pptm, ppsx | Good. No animations, video or sound | Same | No |
@@ -85,3 +85,22 @@ A file Octavo doesn't know is never a dead end: you see its name and size, and c
 - **PDF on iPhone**: iOS writes the whole file again, which can drop things it doesn't understand. So there, changes can only be saved as a copy.
 - Signed Office files, signed PDFs on iPhone, and files inside archives can't be changed. In a signed PDF on Android, changes go after the signed part, so other software can still tell what was signed.
 - Saving a copy is always the first choice. Replacing the original is the second.
+
+## Links
+
+Links work the same way in every format that has them. The app never opens anything by itself.
+
+| Link to | What a tap does |
+| --- | --- |
+| A web page, an email address, a phone number | Shows the address and asks before another app opens it |
+| A heading, page, slide, cell or bookmark in the same file | Goes there |
+| A footnote in a book or an OpenDocument text | Shows the footnote at the bottom of the screen |
+| Another file, or a place that isn't in the file | Says why it can't be followed |
+
+This covers PDF, Word, Excel, PowerPoint, OpenDocument, RTF, Markdown, web pages, books, email, contacts and calendar events. Addresses written out in plain text files work too. Word files from before 2007 lose their links, because only their words are shown.
+
+## Opening from other apps
+
+- **Android:** Octavo is offered under "Open with" and "Share" for every kind of file, also when the other app gives no type or a wrong one. Several files shared at once go into the list on the home page. Shared text opens as a small text file.
+- **iPhone and iPad:** "Open in Octavo" in the share sheet, and tapping a file in the Files app.
+- Octavo has no web address or `octavo://` links of its own, because it has no accounts and nothing online to point to.

@@ -1,6 +1,7 @@
 import { PptxViewer, RECOMMENDED_ZIP_LIMITS } from "@aiden0z/pptx-renderer";
 import { send } from "../host";
 import { Zip, attr, children, descendants, relations } from "../lib/zip";
+import { mendPictures } from "../lib/metafile";
 import { OpenError, type Opener, PAGE_WIDTH, el, setPinchZoom } from "../view";
 
 export const open: Opener = async ({ bytes }, root) => {
@@ -8,13 +9,15 @@ export const open: Opener = async ({ bytes }, root) => {
   if (!zip.has("ppt/presentation.xml")) throw new OpenError("damaged", "This doesn't contain a presentation.");
   const notes: string[] = [];
   if (zip.has("ppt/vbaProject.bin")) notes.push("This presentation contains macros. Octavo never runs them.");
+  if ([...zip.entries.keys()].some((name) => /^ppt\/media\/.*\.(emf|wmf)$/i.test(name))) notes.push("Pictures in Windows’ older drawing formats may be missing.");
   const titles = slideTitles(zip);
   if (titles.some((slide) => slide.animated)) notes.push("Animations are not played. Each slide shows its final state.");
 
   const box = el("div");
   root.append(el("div", { className: "slides" }, box));
   setPinchZoom(true);
-  const viewer = await PptxViewer.open(bytes.slice().buffer, box, {
+  mendPictures(box);
+  const viewer = await PptxViewer.open(withPictures(zip).slice().buffer, box, {
     zipLimits: RECOMMENDED_ZIP_LIMITS,
     externalMedia: "block",
     fitMode: "contain",
@@ -73,6 +76,18 @@ export const open: Opener = async ({ bytes }, root) => {
     },
   };
 };
+
+/** Embedded files are drawn by the picture that stands for them, which PowerPoint keeps in the older of two forms. */
+function withPictures(zip: Zip) {
+  const changes = new Map<string, Uint8Array>();
+  for (const name of zip.entries.keys()) {
+    if (!/^ppt\/slides\/[^/]+\.xml$/.test(name)) continue;
+    const xml = zip.text(name)!;
+    const next = xml.replace(/<mc:AlternateContent\b[^>]*>\s*<mc:Choice\b[^>]*Requires="v"[^>]*>[\s\S]*?<\/mc:Choice>\s*<mc:Fallback\b[^>]*>([\s\S]*?)<\/mc:Fallback>\s*<\/mc:AlternateContent>/g, "$1");
+    if (next !== xml) changes.set(name, new TextEncoder().encode(next));
+  }
+  return changes.size ? zip.replace(changes) : zip.whole;
+}
 
 function slideTitles(zip: Zip) {
   const rels = relations(zip, "ppt/presentation.xml");

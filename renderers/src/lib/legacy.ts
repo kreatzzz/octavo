@@ -5,7 +5,7 @@ import { OpenError } from "../view";
 type Container = ReturnType<typeof CFB.read>;
 
 const stream = (file: Container, name: string) => {
-  const content = CFB.find(file, name)?.content;
+  const content = CFB.find(file, `/${name}`)?.content;
   return content ? Uint8Array.from(content as ArrayLike<number>) : undefined;
 };
 const viewOf = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -59,6 +59,8 @@ export function docText(file: Container): string[] {
 export function pptText(file: Container): string[][] {
   const bytes = stream(file, "PowerPoint Document");
   if (!bytes) throw new OpenError("damaged", "This doesn't contain a presentation.");
+  const user = stream(file, "Current User");
+  if (user && user.length > 16 && viewOf(user).getUint32(12, true) === 0xf3d1c4df) throw new OpenError("password", "This presentation is locked with a password.");
   const view = viewOf(bytes);
   const slides: string[][] = [];
   let outline: string[][] = [];

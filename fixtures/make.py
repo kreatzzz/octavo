@@ -536,7 +536,7 @@ def others():
         "BEGIN:VEVENT\nUID:2\nSUMMARY:Paper delivery\nDTSTART;VALUE=DATE:20270201\nEND:VEVENT\nEND:VCALENDAR\n"
     )
     (OUT / "people.vcf").write_text(
-        "BEGIN:VCARD\nVERSION:3.0\nFN:Aldus Manutius\nORG:Aldine Press\nTITLE:Printer\nTEL;TYPE=CELL:+39 041 000 000\nEMAIL;TYPE=WORK:aldus@example.com\nADR;TYPE=WORK:;;Campo San Agostin;Venice;;30125;Italy\nEND:VCARD\n"
+        "BEGIN:VCARD\nVERSION:3.0\nFN:Aldus Manutius\nORG:Aldine Press\nURL:https://example.com/press\nTITLE:Printer\nTEL;TYPE=CELL:+39 041 000 000\nEMAIL;TYPE=WORK:aldus@example.com\nADR;TYPE=WORK:;;Campo San Agostin;Venice;;30125;Italy\nEND:VCARD\n"
         "BEGIN:VCARD\nVERSION:3.0\nFN:Francesco Griffo\nTITLE:Punchcutter\nEND:VCARD\n"
     )
     path = OUT / "library.sqlite"
@@ -558,6 +558,181 @@ def others():
     for made in (Path(__file__).parent / "made").iterdir():
         shutil.copy(made, OUT)
     (OUT / "font.ttf").write_bytes((Path(__file__).parent.parent / "android/app/src/main/res/font/google_sans_flex.ttf").read_bytes())
+
+
+def links():
+    """One file of each kind with a link to the web, a link to a place far below, and one that leads nowhere."""
+    from docx import Document
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.opc.constants import RELATIONSHIP_TYPE
+    from odf import draw, style, table as sheet, text
+    from odf.opendocument import OpenDocumentPresentation, OpenDocumentSpreadsheet, OpenDocumentText
+    from pptx import Presentation
+    from pptx.util import Inches
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    import openpyxl
+    from openpyxl.worksheet.hyperlink import Hyperlink
+
+    web, far = "https://example.com/paper?a=1&b=2", "The far place"
+    filler = STORY * 8
+
+    doc = Document()
+    def link(words, **how):
+        node = OxmlElement("w:hyperlink")
+        for key, value in how.items():
+            node.set(qn("r:id") if key == "id" else qn(f"w:{key}"), value)
+        run = doc.add_paragraph().add_run(words)
+        run._r.addprevious(node)
+        node.append(run._r)
+    def field(instruction, words):
+        par = doc.add_paragraph()
+        for kind in ["begin", None, "separate"]:
+            run = par.add_run()
+            part = OxmlElement("w:fldChar" if kind else "w:instrText")
+            if kind:
+                part.set(qn("w:fldCharType"), kind)
+            else:
+                part.text = instruction
+            run._r.append(part)
+        par.add_run(words)
+        end = OxmlElement("w:fldChar")
+        end.set(qn("w:fldCharType"), "end")
+        par.add_run()._r.append(end)
+    def bookmark(par, name):
+        for i, kind in enumerate(["w:bookmarkStart", "w:bookmarkEnd"]):
+            mark = OxmlElement(kind)
+            mark.set(qn("w:id"), "7")
+            if not i:
+                mark.set(qn("w:name"), name)
+            par._p.append(mark)
+    link("Web link", id=doc.part.relate_to(web, RELATIONSHIP_TYPE.HYPERLINK, is_external=True))
+    link("Jump link", anchor="_Toc42")
+    link("Lost link", anchor="_nowhere")
+    link("File link", id=doc.part.relate_to("other.docx", RELATIONSHIP_TYPE.HYPERLINK, is_external=True))
+    field(f' HYPERLINK "{web}" ', "Web field")
+    field(' HYPERLINK \\l "_Toc42" ', "Jump field")
+    field(" REF _Toc42 \\h ", "Reference")
+    for part in filler:
+        doc.add_paragraph(part)
+    bookmark(doc.add_heading(far, 1), "_Toc42")
+    doc.save(OUT / "links.docx")
+
+    book = openpyxl.Workbook()
+    ws = book.active
+    ws.title = "Start"
+    other = book.create_sheet("Far sheet")
+    other["C80"] = far
+    ws["A1"], ws["A2"], ws["A3"], ws["A4"] = "Web link", "Jump link", "Name link", web
+    ws["A1"].hyperlink = web
+    ws["A2"].hyperlink = Hyperlink(ref="A2", location="'Far sheet'!C80")
+    ws["A3"].hyperlink = Hyperlink(ref="A3", location="far")
+    book.defined_names["far"] = openpyxl.workbook.defined_name.DefinedName("far", attr_text="'Far sheet'!$C$80")
+    book.save(OUT / "links.xlsx")
+
+    deck = Presentation()
+    first = deck.slides.add_slide(deck.slide_layouts[5])
+    first.shapes.title.text = "Links"
+    rest = [deck.slides.add_slide(deck.slide_layouts[5]) for _ in range(5)]
+    for i, slide in enumerate(rest):
+        slide.shapes.title.text = far if i == 4 else f"Slide {i + 2}"
+    for i, words in enumerate(["Web link", "Jump link", "Web shape", "Mail link"]):
+        box = first.shapes.add_shape(1, Inches(1), Inches(2 + i * 1.2), Inches(4), Inches(1))
+        box.text_frame.text = words
+        if words == "Jump link":
+            box.click_action.target_slide = rest[4]
+        elif words == "Web shape":
+            box.click_action.hyperlink.address = web
+        else:
+            box.text_frame.paragraphs[0].runs[0].hyperlink.address = web if words == "Web link" else "mailto:aldus@example.com"
+    deck.save(OUT / "links.pptx")
+
+    writer = OpenDocumentText()
+    for words, href in [("Web link", web), ("Jump link", "#mark"), ("Heading link", f"#1.{far}|outline")]:
+        par = text.P()
+        par.addElement(text.A(href=href, text=words))
+        writer.text.addElement(par)
+    par = text.P(text="With a note")
+    note = text.Note(noteclass="footnote")
+    note.addElement(text.NoteCitation(text="1"))
+    body = text.NoteBody()
+    body.addElement(text.P(text="Said in the margin"))
+    note.addElement(body)
+    par.addElement(note)
+    writer.text.addElement(par)
+    for part in filler:
+        writer.text.addElement(text.P(text=part))
+    heading = text.H(outlinelevel=1)
+    heading.addElement(text.BookmarkStart(name="mark"))
+    heading.addText(far)
+    heading.addElement(text.BookmarkEnd(name="mark"))
+    writer.text.addElement(heading)
+    writer.save(str(OUT / "links.odt"))
+
+    calc = OpenDocumentSpreadsheet()
+    for name, words, href in [("Start", "Jump link", "#Far.A1"), ("Far", far, None)]:
+        grid = sheet.Table(name=name)
+        row, cell, par = sheet.TableRow(), sheet.TableCell(valuetype="string"), text.P()
+        par.addElement(text.A(href=href, text=words)) if href else par.addText(words)
+        cell.addElement(par)
+        row.addElement(cell)
+        grid.addElement(row)
+        calc.spreadsheet.addElement(grid)
+    calc.save(str(OUT / "links.ods"))
+
+    show = OpenDocumentPresentation()
+    layout = style.PageLayout(name="Wide")
+    layout.addElement(style.PageLayoutProperties(margin="0cm", pagewidth="28cm", pageheight="15.75cm", printorientation="landscape"))
+    show.automaticstyles.addElement(layout)
+    master = style.MasterPage(name="Main", pagelayoutname=layout)
+    show.masterstyles.addElement(master)
+    for i in range(6):
+        page = draw.Page(name=f"page{i + 1}", masterpagename=master)
+        for j, (words, href) in enumerate([("Web link", web), ("Jump link", "#page6")] if not i else [(far if i == 5 else f"Slide {i + 1}", None)]):
+            frame = draw.Frame(width="12cm", height="3cm", x="2cm", y=f"{2 + j * 5}cm")
+            box = draw.TextBox()
+            box.addElement(text.P(text=words))
+            frame.addElement(box)
+            if href:
+                around = draw.A(href=href)
+                around.addElement(frame)
+                frame = around
+            page.addElement(frame)
+        show.presentation.addElement(page)
+    show.save(str(OUT / "links.odp"))
+
+    long = "\n\n".join(filler)
+    (OUT / "links.md").write_text(f"# Links\n\n[Web link]({web})\n\n[Jump link](#the-far-place)\n\n[Second one](#the-far-place-1)\n\n[File link](chapter2.md)\n\n[Broken name](#100%)\n\n{long}\n\n## {far}\n\n{long}\n\n## {far}\n\nThe second of two\n")
+    # "links" and "images" are also names the browser uses itself.
+    page = "".join(f"<p>{part}</p>" for part in filler)
+    (OUT / "links.html").write_text(f"<!doctype html><title>Links</title><p><a href='{web}'>Web link</a><p><a href='#links'>Jump link</a><p><a href='#old'>Old link</a><p><a href='javascript:document.body.innerHTML=1'>Script link</a>{page}<a name=old></a><h2 id=links>{far}</h2>{page}")
+    (OUT / "links.txt").write_text(f"See {web}. Or www.example.com/folds (and ask aldus@example.com).\n")
+    (OUT / "links.eml").write_text(f"From: Aldus <aldus@example.com>\nTo: erasmus@example.com\nSubject: Links\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nSee {web}\n")
+    body = "".join(rf"{part}\par " for part in filler)
+    (OUT / "links.rtf").write_text(rf'{{\rtf1\ansi\deff0{{\fonttbl{{\f0 Times New Roman;}}}}\f0\fs24 {{\field{{\*\fldinst HYPERLINK "{web}"}}{{\fldrslt Web link}}}}\par {{\field{{\*\fldinst HYPERLINK \\l "mark"}}{{\fldrslt Jump link}}}}\par {body}{{\*\bkmkstart mark}}{far}{{\*\bkmkend mark}}\par}}')
+
+    with zipfile.ZipFile(OUT / "links.epub", "w") as z:
+        z.writestr("mimetype", "application/epub+zip")
+        z.writestr("META-INF/container.xml", '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        z.writestr("book.opf", '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">links</dc:identifier><dc:title>Links</dc:title><dc:language>en</dc:language></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>')
+        head = '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>x</title></head><body>'
+        z.writestr("a.xhtml", f'{head}<p><a href="{web.replace("&", "&amp;")}">Web link</a></p><p><a href="b.xhtml#far">Jump link</a></p><p>Words<a epub:type="noteref" href="#n1">1</a></p>{page}<aside epub:type="footnote" id="n1"><p>Said in the margin</p></aside></body></html>')
+        z.writestr("b.xhtml", f'{head}{page}<h1 id="far">{far}</h1></body></html>')
+
+    c = canvas.Canvas(str(OUT / "links.pdf"), pagesize=A4)
+    c.setFont("Helvetica", 30)
+    # Big enough to hit in the middle of each half of the page.
+    c.drawString(200, 630, "Web link")
+    c.linkURL(web, (60, 480, 535, 780))
+    c.drawString(200, 210, "Jump link")
+    c.linkAbsolute("", "far", (60, 60, 535, 360))
+    for i in range(2, 10):
+        c.showPage()
+        c.drawString(72, 700, f"Page {i}")
+    c.bookmarkPage("far")
+    c.drawString(72, 600, far)
+    c.save()
 
 
 def locked_office():
@@ -598,7 +773,7 @@ def locked_office():
 if __name__ == "__main__":
     # The second group packs files made by the first.
     with ProcessPoolExecutor(3) as pool:
-        for group in [[word, images, pdfs, sheets, slides, open_document, texts, books], [archives, others, locked_office]]:
+        for group in [[word, images, pdfs, sheets, slides, open_document, texts, books, links], [archives, others, locked_office]]:
             for job in [pool.submit(make) for make in group]:
                 job.result()
     print(f"{len(list(OUT.iterdir()))} files, {sum(f.stat().st_size for f in OUT.iterdir()) / 1e6:.0f} MB in {OUT}")

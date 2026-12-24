@@ -32,6 +32,16 @@ diff = [(x, y) for x, y in zip(a, b) if x != y]
 assert len(a) == len(b) and len(diff) == 1 and "Changed & <kept>. " in diff[0][1], diff
 print("ok   history.docx: one paragraph differs, every other part is identical")
 
+after = docx.Document(AFTER / "history-styled.docx").paragraphs
+before = docx.Document(BEFORE / "history.docx").paragraphs
+at = next(i for i, p in enumerate(after) if p.text == "A new paragraph")
+assert len(after) == len(before) + 1 and after[at - 1].text == "Chapter 1" and after[at].style.name == "Normal"
+assert [(r.text, r.bold) for r in after[at].runs] == [("A new ", None), ("paragraph", True)], [(r.text, r.bold) for r in after[at].runs]
+turned = next(p for p in after if "Aldus Manutius" in p.text)
+assert turned.style.name == "Heading 2"
+assert [p.text for p in after if p is not after[at]] == [p.text for p in before]
+print("ok   history.docx: a paragraph added, a word in bold, a heading made, all other words the same")
+
 same_but("budget.xlsx", {"xl/worksheets/sheet1.xml", "xl/workbook.xml"})
 a, b = (openpyxl.load_workbook(d / "budget.xlsx") for d in (BEFORE, AFTER))
 diff = [(s.title, c.coordinate, c.value, b[s.title][c.coordinate].value) for s in a for row in s.iter_rows() for c in row if c.value != b[s.title][c.coordinate].value or c.number_format != b[s.title][c.coordinate].number_format]

@@ -9,6 +9,8 @@ export type View = {
   notes?: string[];
   goTo?(id: string): void;
   goToIndex?(index: number): void;
+  /** Goes to a place a link inside the file names. False when there is no such place. */
+  jump?(name: string): boolean;
   setOptions?(options: Options): void;
   setTheme?(theme: Theme): void;
   find?(query: string): void;

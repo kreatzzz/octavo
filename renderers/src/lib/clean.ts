@@ -7,6 +7,8 @@ export function clean(html: string): DocumentFragment {
     FORBID_TAGS: ["style", "form", "iframe", "object", "embed", "meta", "link", "base"],
     FORBID_ATTR: ["style", "srcset", "autofocus"],
     ADD_ATTR: ["target"],
+    // Names from the file get a prefix. Without it, headings called "links" or "images" would lose theirs.
+    SANITIZE_NAMED_PROPS: true,
   })!;
 }
 

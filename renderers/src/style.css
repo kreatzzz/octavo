@@ -139,6 +139,10 @@ a {
 .fitted {
   transform-origin: 0 0;
 }
+/* A table wider than its page is cut at the edge of the screen, as it would be on paper. */
+#root:has(.fitted) {
+  overflow-x: clip;
+}
 .paper {
   position: relative;
   background: #fff;
@@ -379,6 +383,9 @@ a {
 .word.editing p[contenteditable] {
   outline: 2px solid #007aff;
 }
+.word.editing p.active:not([contenteditable]) {
+  outline: 1.5px solid #007aff;
+}
 .word.editing p.locked {
   outline-color: #ff9500;
 }
@@ -511,7 +518,7 @@ a {
   z-index: 5;
   left: 12px;
   right: 12px;
-  bottom: calc(var(--bottom) + 8px);
+  bottom: calc(max(var(--bottom), var(--keyboard, 0px)) + 8px);
   max-width: 40rem;
   margin: auto;
   display: flex;
@@ -560,6 +567,51 @@ a {
 .cell-bar :is(button, a) {
   margin: -10px;
   padding: 10px;
+}
+.note {
+  z-index: 6;
+}
+.cover {
+  position: absolute;
+  inset: 0;
+}
+.frame:has(> .cover) {
+  position: relative;
+}
+[data-note] {
+  color: var(--accent);
+  padding: 0 0.3em;
+}
+.format-bar {
+  width: fit-content;
+  align-items: center;
+  padding: 4px;
+  gap: 2px;
+}
+.format-bar button {
+  margin: 0;
+  padding: 0;
+  width: 44px;
+  height: 40px;
+  border-radius: 20px;
+  font-size: 17px;
+  color: var(--ink);
+}
+.format-bar button:active {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.format-bar button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.format-bar select {
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: max(16px, 1em);
 }
 
 /* OpenDocument */

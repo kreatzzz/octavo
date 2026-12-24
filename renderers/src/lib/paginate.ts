@@ -29,7 +29,8 @@ function takeOverflow(box: HTMLElement, limit: number): HTMLElement | undefined 
   const rest = box.cloneNode(false) as HTMLElement;
   const block = blocks[at]!;
   let from = at;
-  const canSplit = block.matches("table, tbody") || (block.children.length > 1 && block.matches("div, article"));
+  // Web pages saved as Word files often sit in one table cell, which then has to break like a page would.
+  const canSplit = block.matches("table, tbody, tr:has(> :only-child), tr > :only-child") || (block.children.length > 1 && block.matches("div, article"));
   if (canSplit) {
     const part = takeOverflow(block, limit);
     if (part) {

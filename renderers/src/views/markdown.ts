@@ -16,6 +16,7 @@ export const open: Opener = async ({ bytes }, root) => {
   text = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
   const prose = el("article", { className: "prose" });
   prose.append(clean(md.render(text)));
+  nameHeadings(prose);
   for (const item of prose.querySelectorAll("li")) {
     const first = item.firstChild instanceof HTMLParagraphElement ? item.firstChild.firstChild : item.firstChild;
     const box = first instanceof Text && /^\[([ xX])\]\s/.exec(first.data);
@@ -36,3 +37,14 @@ export const open: Opener = async ({ bytes }, root) => {
     notes: missing ? ["Pictures stored outside this file are not shown."] : [],
   };
 };
+
+/** Headings get the names GitHub gives them, which is what links inside Markdown files point to. */
+function nameHeadings(root: ParentNode) {
+  const used = new Map<string, number>();
+  for (const heading of root.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+    const name = heading.textContent!.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "").replaceAll(" ", "-");
+    const times = used.get(name) ?? 0;
+    used.set(name, times + 1);
+    heading.id ||= `user-content-${name}${times ? `-${times}` : ""}`;
+  }
+}

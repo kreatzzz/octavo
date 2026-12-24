@@ -25,10 +25,13 @@ export const open: Opener = async ({ bytes, request }, root) => {
         const color = odf.css("drawing-page", style)["background-color"];
         if (color) sheet.style.backgroundColor = color;
       }
-      const place = (node: Element) => {
+      const place = (node: Element, href?: string): void => {
+        // A link around a frame.
+        if (node.localName === "a") return [...node.children].forEach((inner) => place(inner, attr(node, "href")));
         const at = attr(node, "x");
         if (!at && node.localName !== "g") return;
         const box = odf.frame(node);
+        if (href) box.append(el("a", { className: "cover", href }));
         box.style.position = "absolute";
         box.style.left = at ?? "0";
         box.style.top = attr(node, "y") ?? "0";
@@ -37,13 +40,20 @@ export const open: Opener = async ({ bytes, request }, root) => {
       // Placeholders on the master are only hints for the author.
       for (const node of master?.children ?? []) if (!attr(node, "class") && node.localName !== "notes") place(node);
       for (const node of page.children) if (node.localName !== "notes" && node.localName !== "g") place(node);
-        else if (node.localName === "g") [...node.children].forEach(place);
+        else if (node.localName === "g") [...node.children].forEach((inner) => place(inner));
       host.append(sheet);
       const heading = [...page.children].find((node) => attr(node, "class") === "title");
       return { id: `slide-${i}`, title: heading?.textContent?.trim() || `Slide ${i + 1}`, level: 0 };
     });
     fitToWidth(host);
-    return { title, outline, notes: [...odf.missing, "Animations are not played."] };
+    const names = children(slides, "page").map((page) => attr(page, "name"));
+    const jump = (name: string) => {
+      const at = names.indexOf(name);
+      const page = at < 0 ? undefined : host.querySelectorAll(".paper")[at];
+      page?.scrollIntoView();
+      return page !== undefined;
+    };
+    return { title, outline, jump, notes: [...odf.missing, "Animations are not played."] };
   }
 
   const text = child(body, "text");
@@ -65,7 +75,14 @@ export const open: Opener = async ({ bytes, request }, root) => {
   host.querySelectorAll<HTMLElement>(".paper").forEach((page, i) => (page.dataset.page = String(i + 1)));
   fitToWidth(host);
   void request;
-  return { title, outline, notes: ["Page breaks can fall in different places than in LibreOffice.", ...odf.missing] };
+  // LibreOffice points at a heading by its words: "1.Chapter 2|outline".
+  const jump = (name: string) => {
+    const words = /^(?:[\d.]*\.)?(.*)\|outline$/.exec(name)?.[1]?.trim();
+    const heading = outline.find((item) => item.title === words);
+    if (heading) host.querySelector(`#${heading.id}`)!.scrollIntoView();
+    return heading !== undefined;
+  };
+  return { title, outline, jump, notes: ["Page breaks can fall in different places than in LibreOffice.", ...odf.missing] };
 };
 
 /** Starts a new sheet wherever the author asked for one. */

@@ -1,4 +1,5 @@
 // Calendar events and contacts share one simple text format, so they share a reader.
+import { linked } from "../lib/links";
 import { decodeText } from "../lib/text";
 import { OpenError, type Opener, el } from "../view";
 
@@ -15,6 +16,9 @@ function parseLines(text: string): Line[] {
       return [{ name: match[1]!.toUpperCase(), params, value: match[3]! }];
     });
 }
+
+/** What it is, what it says, and where a tap on it leads. */
+type Fact = [label: string, value: string | undefined, href?: string];
 
 const plain = (value: string) => value.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
 const blocks = (lines: Line[], kind: string) => {
@@ -38,7 +42,7 @@ export const open: Opener = async ({ bytes, ext }, root) => {
   const prose = el("article", { className: "prose" });
   items.forEach(({ title, facts }, i) => {
     const list = el("dl", { className: "facts" });
-    for (const [label, value] of facts) if (value) list.append(el("dt", { textContent: label }), el("dd", { textContent: value, style: "white-space:pre-wrap" }));
+    for (const [label, value, href] of facts) if (value) list.append(el("dt", { textContent: label }), el("dd", { style: "white-space:pre-wrap" }, ...(href ? [el("a", { href, textContent: value })] : linked(value))));
     prose.append(el("h2", { textContent: title, id: `item-${i}` }), list);
   });
   root.append(prose);
@@ -51,21 +55,24 @@ function contact(lines: Line[]) {
     const type = (line.params.TYPE ?? Object.keys(line.params).join(",")).toLowerCase();
     return type.includes("work") ? "Work" : type.includes("home") ? "Home" : type.includes("cell") ? "Mobile" : undefined;
   };
-  const all = (name: string, label: string): [string, string][] =>
-    lines.filter((line) => line.name === name).map((line) => [kind(line) ?? label, plain(line.value).replace(/^tel:/, "").split(";").filter(Boolean).join(", ")]);
+  const all = (name: string, label: string, scheme?: string) =>
+    lines.filter((line) => line.name === name).map((line): Fact => {
+      const value = plain(line.value).replace(/^(tel|mailto):/i, "").split(";").filter(Boolean).join(", ");
+      return [kind(line) ?? label, value, scheme && `${scheme}:${value.replace(/\s/g, "")}`];
+    });
   return {
     title: plain(get("FN") ?? get("N")?.split(";").slice(0, 2).reverse().join(" ") ?? "Unnamed"),
     order: 0,
     facts: [
       ["Company", get("ORG") && plain(get("ORG")!).split(";").filter(Boolean).join(", ")],
       ["Role", get("TITLE") && plain(get("TITLE")!)],
-      ...all("TEL", "Phone"),
-      ...all("EMAIL", "Email"),
+      ...all("TEL", "Phone", "tel"),
+      ...all("EMAIL", "Email", "mailto"),
       ...all("ADR", "Address"),
       ...all("URL", "Web"),
       ["Birthday", get("BDAY")],
       ["Note", get("NOTE") && plain(get("NOTE")!)],
-    ] as [string, string | undefined][],
+    ] as Fact[],
   };
 }
 
@@ -86,8 +93,9 @@ function event(lines: Line[]) {
       ["Where", get("LOCATION")],
       ["Organiser", line("ORGANIZER")?.params.CN ?? get("ORGANIZER")?.replace(/^mailto:/i, "")],
       ["Guests", lines.filter((l) => l.name === "ATTENDEE").map((l) => l.params.CN ?? l.value.replace(/^mailto:/i, "")).join(", ")],
+      ["Web", get("URL")],
       ["Notes", get("DESCRIPTION")],
-    ] as [string, string | undefined][],
+    ] as Fact[],
   };
 }
 

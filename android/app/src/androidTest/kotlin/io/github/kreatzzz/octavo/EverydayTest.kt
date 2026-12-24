@@ -1,14 +1,21 @@
 package io.github.kreatzzz.octavo
 
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Point
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import androidx.compose.ui.geometry.Offset
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import io.github.kreatzzz.octavo.reader.PdfReader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +25,7 @@ import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
+import kotlin.math.abs
 
 /** What people do with a file once it is open: change it, save it, share it, print it. All through the screen. */
 @RunWith(AndroidJUnit4::class)
@@ -44,7 +52,7 @@ class EverydayTest : OnDevice() {
                 if (web == null) answer.complete("null")
                 else {
                     web.getLocationOnScreen(origin)
-                    web.evaluateJavascript("(() => { const box = [...document.querySelectorAll('[aria-label], button')].find(it => (it.getAttribute('aria-label') ?? it.textContent) === '$label')?.getBoundingClientRect(); return box ? [box.x + box.width / 2, box.y + box.height / 2] : null })()", answer::complete)
+                    web.evaluateJavascript("(() => { const box = [...document.querySelectorAll('[aria-label], button, a')].find(it => (it.getAttribute('aria-label') ?? it.textContent) === '$label')?.getBoundingClientRect(); return box ? [box.x + box.width / 2, box.y + box.height / 2] : null })()", answer::complete)
                 }
             }
             val at = answer.get(5, TimeUnit.SECONDS)
@@ -164,6 +172,91 @@ class EverydayTest : OnDevice() {
         }
     }
 
+    /** What other apps see: Octavo has to be among the choices for every kind of file, however badly it is labelled. */
+    @Test
+    fun isOfferedForFiles() {
+        val types = listOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.template", "text/csv", "text/x-anything", "image/heic", "application/epub+zip", "application/octet-stream", "message/rfc822", "chemical/x-pdb", "*/*", null)
+        val offered = { intent: Intent -> app.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).any { it.activityInfo.packageName == app.packageName } }
+        val file = Uri.parse("content://some.other.app/file/1")
+        for (type in types) assertTrue("open $type", offered(Intent(Intent.ACTION_VIEW).setDataAndType(file, type)))
+        for (type in types.filterNotNull()) for (action in listOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) assertTrue("$action $type", offered(Intent(action).setType(type)))
+        assertFalse("web pages stay with the browser", offered(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)))
+    }
+
+    private fun shared(name: String): Uri {
+        val file = File(app.cacheDir, "share/$name").apply { parentFile!!.mkdirs() }
+        tools.context.assets.open(name).use { from -> file.outputStream().use { from.copyTo(it) } }
+        return FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+    }
+
+    private fun hand(intent: Intent) = app.startActivity(intent.setClass(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+
+    private fun waitForFront(name: String) {
+        val end = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < end) {
+            if (activity()?.let { onMain { it.front?.let { reader -> reader.doc.name == name && reader.ready } } } == true) return
+            Thread.sleep(100)
+        }
+        picture("missing-$name")
+        throw AssertionError("$name did not open")
+    }
+
+    @Test
+    fun takesSharedFiles() {
+        hand(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, shared("table.tsv")))
+        waitForFront("table.tsv")
+        back()
+        // An app that gives neither a type nor a useful one.
+        hand(Intent(Intent.ACTION_VIEW).setData(shared("fold.py")))
+        waitForFront("fold.py")
+        back()
+        hand(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look at https://example.com/shared"))
+        waitForFront("Shared text.txt")
+        back()
+        hand(Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(shared("photo.png"), shared("data.json"), shared("semicolon.csv"))))
+        for (name in listOf("photo.png", "data.json", "semicolon.csv")) find(name)
+        picture("shared-several")
+        hand(Intent(Intent.ACTION_SEND).setType("*/*"))
+        find("The other app didn't hand over a file.")
+    }
+
+    @Test
+    fun followsLinks() {
+        open("links.docx")
+        onPage("Web link").let { device.click(it.x, it.y) }
+        find("Open this link?")
+        find("https://example.com/paper?a=1&b=2")
+        picture("link-asks")
+        find("Cancel").click()
+        device.wait(Until.gone(By.text("Open this link?")), 5_000)
+        onPage("Jump link").let { device.click(it.x, it.y) }
+        assertTrue("goes down to the heading", device.wait(Until.hasObject(By.textStartsWith("4 of ")), 5_000) || (onMain { activityFront().place?.index ?: 0 }) > 0)
+        picture("link-jumped")
+        back()
+
+        val pdf = open("links.pdf") as PdfReader
+        // The middle of a link on the first page, given in points from its top left corner.
+        val press = { x: Float, y: Float ->
+            val spot = onMain {
+                (0 until device.displayHeight step 8).flatMap { down -> (0 until device.displayWidth step 8).map { Offset(it.toFloat(), down.toFloat()) } }
+                    .first { at -> pdf.locate(at)?.let { (page, point) -> page == 0 && abs(point.x - x) < 12 && abs(point.y - y) < 12 } == true }
+            }
+            device.click(spot.x.toInt(), spot.y.toInt())
+        }
+        press(300f, 210f)
+        find("https://example.com/paper?a=1&b=2")
+        find("Open").click()
+        assertTrue("another app takes over", device.wait(Until.gone(By.pkg(app.packageName).depth(0)), 15_000))
+        picture("link-opened", 2500)
+        app.startActivity(app.packageManager.getLaunchIntentForPackage(app.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        waitForFront("links.pdf")
+        Thread.sleep(800)
+        press(300f, 630f)
+        assertTrue("goes to the last page", device.wait(Until.hasObject(By.text("9 of 9")), 5_000))
+        picture("link-pdf-jumped")
+        back()
+    }
+
     @Test
     fun largeText() {
         try {
@@ -178,7 +271,7 @@ class EverydayTest : OnDevice() {
             app.startActivity(app.packageManager.getLaunchIntentForPackage(app.packageName)!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             find("Open a file")
             picture("large-home")
-            device.findObject(By.desc("Settings")).click()
+            tapTool("Settings")
             picture("large-settings", 1200)
             device.pressBack()
         } finally {

@@ -453,7 +453,7 @@ private final class Hand: NSObject, PDFViewDelegate, UIGestureRecognizerDelegate
         }
     }
 
-    func pdfViewWillClick(onLink sender: PDFView, with url: URL) { reader?.link = url }
+    func pdfViewWillClick(onLink sender: PDFView, with url: URL) { reader?.follow(url) }
 
     func gestureRecognizer(_ own: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     func gestureRecognizer(_ own: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {

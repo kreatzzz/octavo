@@ -46,6 +46,12 @@ abstract class Reader(val doc: OpenDoc) {
     /** A web, mail or phone link someone tapped, waiting for a yes before leaving the app. */
     var link by mutableStateOf<String?>(null)
 
+    /** Only web, mail and phone links may leave. Anything else could start something in another app, or points to a file that isn't here. */
+    protected fun follow(url: String) {
+        if (url.substringBefore(':', "").lowercase() in setOf("http", "https", "mailto", "tel", "sms")) link = url
+        else message = "This link leads to another file or app, so Octavo can't follow it."
+    }
+
     /** The entry of the contents being read, when that can be known. */
     open val currentHeading: OutlineItem? get() = place?.takeIf { it.count > 1 && it.count == outline.size }?.let { outline.getOrNull(it.index) }
 

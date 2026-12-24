@@ -55,9 +55,12 @@ struct ReaderView: View {
             Button("Cancel", role: .cancel) { jump = "" }
         }
         .alert("Open this link?", isPresented: Binding { reader.link != nil } set: { if !$0 { reader.link = nil } }, presenting: reader.link) { link in
-            Button("Open") { openURL(link) }
+            Button("Open") {
+                openURL(link) { opened in if !opened { reader.message = "No app here opens that link." } }
+            }
             Button("Cancel", role: .cancel) {}
         } message: { Text($0.absoluteString) }
+        .alert(reader.message ?? "", isPresented: Binding { reader.message != nil } set: { if !$0 { reader.message = nil } }) { Button("OK") {} }
         .confirmationDialog("Save your changes?", isPresented: $saving, titleVisibility: .visible) {
             Button("Save a copy") { app.saveCopy(reader) }
             if reader.canReplace { Button("Replace the original") { app.replaceOriginal(reader) } }

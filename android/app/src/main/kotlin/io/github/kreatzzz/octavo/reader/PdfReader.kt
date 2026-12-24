@@ -369,7 +369,7 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
             when {
                 editing -> Unit
                 link == null -> controls = !controls
-                Link.isExternal(link.uri) -> this@PdfReader.link = link.uri
+                Link.isExternal(link.uri) -> this@PdfReader.follow(link.uri)
                 else -> withContext(engine) { document!!.pageNumberFromLocation(document!!.resolveLink(link)) }.takeIf { it >= 0 }?.let(::goToIndex)
             }
         }

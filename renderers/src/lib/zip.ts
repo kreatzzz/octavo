@@ -23,6 +23,10 @@ export class Zip {
   private view: DataView;
   private unpacked = 0;
 
+  get whole() {
+    return this.bytes;
+  }
+
   constructor(private bytes: Uint8Array) {
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const end = this.findEnd();

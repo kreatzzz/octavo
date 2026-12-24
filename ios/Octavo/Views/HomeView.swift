@@ -123,7 +123,7 @@ struct HomeView: View {
                     Text(entry.name).font(.title3).lineLimit(4)
                     Text(about(entry)).font(.footnote).foregroundStyle(.secondary)
                     if !entry.place.isEmpty { Text(entry.place).monospacedDigit().foregroundStyle(.tint).padding(.top, 8) }
-                    if entry.fraction > 0.01 { ProgressView(value: min(entry.fraction, 1)) }
+                    if entry.fraction > 0.01, !entry.place.isEmpty { ProgressView(value: min(entry.fraction, 1)) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
