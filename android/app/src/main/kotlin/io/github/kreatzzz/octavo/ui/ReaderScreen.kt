@@ -73,8 +73,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -84,6 +88,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.kreatzzz.octavo.Octavo
 import io.github.kreatzzz.octavo.R
@@ -142,7 +147,9 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
     val spring = motion.defaultSpatialSpec<Float>()
     val move = motion.defaultSpatialSpec<IntOffset>()
     val behind = behind(reader, app)
-    BoxWithConstraints(Modifier.documentOf(reader.doc.id).fillMaxSize().background(behind)) {
+    val top = bars.calculateTopPadding() + 72.dp
+    val face = faceOf(reader.doc.id, app.library)
+    BoxWithConstraints(Modifier.documentOf(reader.doc.id, face) { size -> firstPage(reader, face, size, top.toPx()) }.fillMaxSize().background(behind)) {
         val phone = maxWidth < 700.dp
         val wide = maxWidth >= 840.dp && reader.outline.isNotEmpty()
         var side by remember { mutableStateOf(true) }
@@ -155,7 +162,7 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
             }
             Box(Modifier.padding(start = if (wide && side) 300.dp else 0.dp).fillMaxSize()) {
                 val failure = reader.failure
-                val padding = PaddingValues(top = bars.calculateTopPadding() + 72.dp, bottom = bars.calculateBottomPadding() + 88.dp)
+                val padding = PaddingValues(top = top, bottom = bars.calculateBottomPadding() + 88.dp)
                 if (failure == null) {
                     val seen by animateFloatAsState(if (reader.shown) 1f else 0f, fade, label = "document")
                     if (phone && seen < 1f) FirstPage(reader, app, padding)
@@ -319,6 +326,20 @@ private fun FirstPage(reader: Reader, app: Octavo, padding: PaddingValues) {
     val face = faceOf(reader.doc.id, app.library) ?: return
     if (reader is PhotoReader) Image(face, null, Modifier.fillMaxSize())
     else Image(face, null, Modifier.fillMaxWidth().padding(top = padding.calculateTopPadding()).padding(horizontal = if (reader is PdfReader) 0.dp else 8.dp), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
+}
+
+/** Where the first page lies on the screen, in the proportions of a cover. */
+private fun Density.firstPage(reader: Reader, face: ImageBitmap?, size: Size, top: Float): Rect {
+    if ((reader is PhotoReader || reader is MediaReader) && face != null) {
+        // Fitted to the screen. A cover shows the middle of a wide picture and the top of a tall one.
+        val scale = minOf(size.width / face.width, size.height / face.height)
+        val height = face.height * scale
+        val width = minOf(face.width * scale, height * 3 / 4)
+        return Rect(Offset((size.width - width) / 2, (size.height - height) / 2), Size(width, width * 4 / 3))
+    }
+    val side = if (reader is WebReader) 8.dp.toPx() else 0f
+    val width = size.width - side * 2
+    return Rect(Offset(side, top), Size(width, width * 4 / 3))
 }
 
 /** What was there last, so something on its way out keeps its contents. */
