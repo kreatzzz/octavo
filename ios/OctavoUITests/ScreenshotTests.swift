@@ -246,8 +246,10 @@ final class ScreenshotTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         word.webViews.links["Jump link"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertFalse(word.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 of '")).firstMatch.exists, "goes down to the heading")
         picture("link-jumped")
+        let heading = word.webViews.staticTexts["The far place"].firstMatch
+        XCTAssertTrue(heading.exists, "the heading is there")
+        XCTAssertTrue((60...260).contains(heading.frame.minY), "the heading comes to the top, not to \(heading.frame)")
 
         // Each link fills a good part of its half of the page, so one of these taps lands on it.
         let pdf = try open("links.pdf")
@@ -258,7 +260,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(asks(pdf).waitForExistence(timeout: 5), "asks before leaving a PDF")
         asks(pdf).buttons["Cancel"].tap()
         Thread.sleep(forTimeInterval: 1)
-        let last = pdf.staticTexts["9 of 9"].firstMatch
+        let last = pdf.buttons["9 of 9"].firstMatch
         for y in [0.6, 0.64, 0.68] where !last.waitForExistence(timeout: 1.5) { tap(y) }
         XCTAssertTrue(last.waitForExistence(timeout: 5), "goes to the last page")
         picture("link-pdf-jumped")

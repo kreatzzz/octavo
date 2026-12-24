@@ -617,6 +617,9 @@ def links():
     for part in filler:
         doc.add_paragraph(part)
     bookmark(doc.add_heading(far, 1), "_Toc42")
+    # Enough below the heading for it to reach the top of the screen.
+    for part in filler:
+        doc.add_paragraph(part)
     doc.save(OUT / "links.docx")
 
     book = openpyxl.Workbook()

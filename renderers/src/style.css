@@ -348,6 +348,10 @@ a {
 }
 
 /* Word */
+.word {
+  /* Keeps the height that fitToWidth takes off below the pages inside. Outside, it would leave a blank stretch as long as the file. */
+  display: flow-root;
+}
 .word section.docx {
   overflow: visible;
 }

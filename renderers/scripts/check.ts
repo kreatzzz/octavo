@@ -312,6 +312,14 @@ async function run(browser: Browser, test: Case, index: number): Promise<string[
       if (test.outline !== undefined && result.outline.length !== test.outline) problems.push(`outline has ${result.outline.length} entries, not ${test.outline}`);
       if (test.goTo !== undefined) await tell({ type: "goTo", id: result.outline[test.goTo]!.id });
       await page.waitForTimeout(500);
+      // Below the last page there is only room for the floating controls.
+      const { empty, sizes } = await page.evaluate(() => {
+        const last = [...document.querySelectorAll("[data-page]")].at(-1);
+        const all = document.documentElement.scrollHeight;
+        const sizes = [...document.querySelectorAll("#root, #root .fitted, #root .fitted > *")].map((node) => `${node.className || node.id} ${Math.round(node.getBoundingClientRect().bottom + scrollY)}`).slice(0, 8);
+        return { sizes, empty: last && all > innerHeight ? Math.round(all - scrollY - last.getBoundingClientRect().bottom) : 0 };
+      });
+      if (empty > 160) problems.push(`${empty}px of nothing below the last page: ${sizes.join(", ")}`);
       const text = await page.evaluate(() => document.body.textContent ?? "");
       if (test.has && !text.includes(test.has)) problems.push(`"${test.has}" is not on the page`);
       if (text.includes("scripts ran")) problems.push("a script from the document ran");
