@@ -217,8 +217,8 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
 
     internal suspend fun changed(relayout: Boolean = false) {
         if (relayout) measure()
-        version++
         dirty = withContext(engine) { (pdf?.undoRedoPosition() ?: 0) > 0 }
+        version++
         edit.refresh()
     }
 
