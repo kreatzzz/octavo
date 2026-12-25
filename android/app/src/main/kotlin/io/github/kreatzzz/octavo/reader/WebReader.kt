@@ -7,7 +7,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.print.PrintAttributes
 import android.print.PrintManager
+import android.os.SystemClock
 import android.util.Base64
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -36,6 +38,9 @@ import io.github.kreatzzz.octavo.canvas
 import io.github.kreatzzz.octavo.isDark
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
@@ -43,6 +48,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 
 private const val HOST = "app.octavo"
 
@@ -50,10 +56,18 @@ private const val HOST = "app.octavo"
 class WebReader(private val context: Context, doc: OpenDoc, private val settings: Settings, val kind: String = doc.kind) : Reader(doc) {
     private var pageReady by mutableStateOf(false)
     private var opened = false
-    private var saving: CompletableDeferred<ByteArray>? = null
+    /** Each save has a number, so an answer that comes too late can't be taken for the next one's. */
+    private class Saving(val id: Int, val done: CompletableDeferred<ByteArray>) { val parts = ByteArrayOutputStream() }
+    private var saving: Saving? = null
+    private var saves = 0
+    private val oneAtATime = Mutex()
     private var printable: CompletableDeferred<Unit>? = null
-    private val parts = ByteArrayOutputStream()
-    private var web: WebView? = createWebView()
+    /** What the page shows: the file, or the changes put aside when the system ended the page. */
+    private var source = doc.file
+    private var brought = false
+    private var closed = false
+    private var opening = 0L
+    private var web by mutableStateOf<WebView?>(createWebView())
     /** The height under the top controls in pixels, and the colour behind the page. */
     private var covered = 0f
     private var paper = 0
@@ -79,7 +93,7 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
         overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
         isVerticalScrollBarEnabled = false
         webViewClient = Client()
-        addJavascriptInterface(Bridge(), "OctavoHost")
+        addJavascriptInterface(Bridge(this), "OctavoHost")
         loadUrl("https://$HOST/index.html")
     }
 
@@ -88,7 +102,7 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
             val path = request.url.path.orEmpty().trimStart('/')
             if (request.url.host != HOST || request.url.scheme != "https" || ".." in path) return refuse()
             return runCatching {
-                if (path == "document") answer("application/octet-stream", doc.file!!.inputStream())
+                if (path == "document") answer("application/octet-stream", source!!.inputStream())
                 else answer(TYPES[path.substringAfterLast('.')] ?: "application/octet-stream", context.assets.open(path))
             }.getOrElse { refuse() }
         }
@@ -97,11 +111,10 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.isForMainFrame || request.url.scheme != "blob"
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            // A document that is too much for the web view takes down only itself.
+            val visible = view.windowVisibility == View.VISIBLE
             (view.parent as? ViewGroup)?.removeView(view)
             view.destroy()
-            web = null
-            failure = Failure.TooBig to "This file is too big for this phone's memory."
+            if (view === web) ended(visible)
             return true
         }
 
@@ -111,10 +124,37 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
         private fun refuse() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
     }
 
-    private inner class Bridge {
+    /**
+     * The page is gone, and the app goes on. Android often ends it to get memory back while Octavo is out of sight.
+     * Then it is loaded again at the same place, with the changes put aside when Octavo left the screen.
+     */
+    private fun ended(visible: Boolean) {
+        web = null
+        saving?.done?.completeExceptionally(IOException("The page is gone."))
+        printable?.completeExceptionally(IOException("The page is gone."))
+        // In front of someone, a page that ends while opening or right after would only do so again.
+        if (visible && (!ready || SystemClock.elapsedRealtime() - opening < 10_000)) failure = Failure.TooBig to "This file is too big for this phone's memory."
+        pageReady = false
+        opened = false
+        ready = false
+        found = null
+        if (!dirty) return
+        val kept = aside?.invoke()
+        if (kept != null) {
+            source = kept
+            brought = true
+            if (!asideIsNew) message = "Something went wrong while showing this file. Your last few changes may be missing."
+        } else {
+            dirty = false
+            editing = false
+            failure = Failure.Damaged to "Something went wrong while showing this file, and changes you hadn't saved are lost. The file itself is as it was."
+        }
+    }
+
+    private inner class Bridge(private val view: WebView) {
         @JavascriptInterface
         fun postMessage(json: String) {
-            web?.post { receive(JSONObject(json)) }
+            view.post { if (view === web) receive(JSONObject(json)) }
         }
     }
 
@@ -131,6 +171,8 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
                     edit = able.optBoolean("edit") && !doc.inArchive, print = kind !in setOf("ebook", "database", "comic", "bytes"),
                 )
                 ready = true
+                opening = SystemClock.elapsedRealtime()
+                if (editing) tell("edit", "on" to true)
             }
             "failed" -> {
                 val reason = when (message.getString("reason")) {
@@ -147,15 +189,16 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
             "found" -> found = Found(message.getInt("current"), message.getInt("count"))
             "tap" -> if (!editing) controls = !controls
             "link" -> follow(message.getString("url"))
-            "dirty" -> dirty = message.getBoolean("dirty")
-            "printable" -> printable?.complete(Unit)
-            "saved" -> {
-                parts.write(Base64.decode(message.getString("part"), Base64.DEFAULT))
-                if (message.getBoolean("last")) {
-                    saving?.complete(parts.toByteArray())
-                    parts.reset()
-                }
+            "dirty" -> {
+                dirty = message.getBoolean("dirty") || brought
+                asideIsNew = false
             }
+            "printable" -> printable?.complete(Unit)
+            "saved" -> saving?.takeIf { it.id == message.getInt("id") }?.run {
+                parts.write(Base64.decode(message.getString("part"), Base64.DEFAULT))
+                if (message.getBoolean("last")) done.complete(parts.toByteArray())
+            }
+            "saveFailed" -> saving?.takeIf { it.id == message.getInt("id") }?.done?.completeExceptionally(IOException("The page couldn't write the file."))
         }
     }
 
@@ -182,12 +225,14 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
     }
 
     override suspend fun save(to: File) {
-        if (!dirty) return super.save(to)
-        parts.reset()
-        val result = CompletableDeferred<ByteArray>()
-        saving = result
-        tell("save")
-        val bytes = withTimeout(60_000) { result.await() }
+        // Without changes, or before the page has them again, the file is the answer.
+        if (!dirty || !ready) return withContext(Dispatchers.IO) { source!!.copyTo(to, overwrite = true); Unit }
+        val bytes = oneAtATime.withLock {
+            val now = Saving(++saves, CompletableDeferred())
+            saving = now
+            tell("save", "id" to now.id)
+            try { withTimeout(60_000) { now.done.await() } } finally { saving = null }
+        }
         withContext(Dispatchers.IO) { to.writeBytes(bytes) }
     }
 
@@ -217,6 +262,7 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
     }
 
     override fun close() {
+        closed = true
         web?.destroy()
         web = null
     }
@@ -241,8 +287,14 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
             if (opened) tell("theme", "theme" to theme)
             else {
                 opened = true
-                tell("open", "url" to "document", "name" to doc.name, "kind" to kind, "theme" to theme, "options" to options, "fraction" to doc.fraction.toDouble())
+                tell("open", "url" to "document", "name" to doc.name, "kind" to kind, "theme" to theme, "options" to options, "fraction" to (place?.fraction ?: doc.fraction).toDouble())
             }
+        }
+        LaunchedEffect(web) {
+            // This waits until the app is on screen, so a page ended in the background doesn't come back there to be ended again.
+            if (web == null && failure == null && !closed) web = createWebView()
+            delay(30_000)
+            if (web != null && !pageReady) failure = Failure.Damaged to "This phone's web view didn't start, and Octavo needs it for this kind of file. Close the file and open it again. If that doesn't help, update “Android System WebView” in the Play Store."
         }
         LaunchedEffect(options.toString()) { if (opened) tell("options", "options" to options) }
         web?.let { view -> AndroidView({ view.also { (it.parent as? ViewGroup)?.removeView(it) } }, Modifier.fillMaxSize().then(if (editing) Modifier.imePadding() else Modifier)) }

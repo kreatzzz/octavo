@@ -1,5 +1,7 @@
 // Finds paragraphs in the XML of a Word document or a slide by position, so an edit replaces a few characters and nothing else.
 
+import { COMPLEX } from "./wordPrepare";
+
 export type Paragraph = {
   /** The whole paragraph, tags included. */
   start: number;
@@ -142,7 +144,10 @@ export type Mark = "b" | "i" | "u";
 // Word wants the properties of a run in this order.
 const ORDER = "rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath rPrChange".split(" ");
 
-function setMark(props: string, mark: Mark, on: boolean) {
+/** Hebrew, Arabic, Hindi and others have a bold and an italic of their own. Word sets both, and so does this. */
+const setMark = (props: string, mark: Mark, on: boolean) => (mark === "u" ? setOne(props, mark, on) : setOne(setOne(props, mark, on), `${mark}Cs`, on));
+
+function setOne(props: string, mark: string, on: boolean) {
   const inner = props.replace(/^<w:rPr>|<\/w:rPr>$/g, "").replace(/^<w:rPr\/>$/, "");
   const kept = inner.replace(new RegExp(`<w:${mark}(?=[\\s/>])[^>]*/>`, "g"), "");
   // Said outright even when off, because the paragraph's style may turn it on.
@@ -196,7 +201,7 @@ export function isMarked(xml: string, index: number, from: number, to: number, m
     if (at <= from || start >= to) return true;
     const open = Math.max(xml.lastIndexOf("<w:r>", run.start), xml.lastIndexOf("<w:r ", run.start));
     const props = /^<w:r\b[^>]*>\s*<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(xml.slice(open, run.start))?.[1] ?? "";
-    const tag = new RegExp(`<w:${mark}(?=[\\s/>])[^>]*>`).exec(props)?.[0];
+    const tag = new RegExp(`<w:${mark !== "u" && COMPLEX.test(run.text) ? `${mark}Cs` : mark}(?=[\\s/>])[^>]*>`).exec(props)?.[0];
     return tag !== undefined && !/w:val="(0|false|off|none)"/.test(tag);
   });
 }

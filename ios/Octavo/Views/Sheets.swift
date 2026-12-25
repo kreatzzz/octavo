@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @State private var clearing = false
 
     var body: some View {
         @Bindable var settings = app.settings
@@ -15,6 +16,12 @@ struct SettingsSheet: View {
                     Text("Dark").tag("dark")
                 }
                 NavigationLink("Open files with Octavo") { DefaultsHelp() }
+                if app.library.entries.contains(where: { !$0.kept }) {
+                    Button("Clear list") { clearing = true }
+                        .confirmationDialog("Clear the list?", isPresented: $clearing, titleVisibility: .visible) {
+                            Button("Clear list", role: .destructive) { app.library.clear() }
+                        } message: { Text("Octavo forgets these files and deletes its copies. The originals stay where they are. Files that exist only in Octavo are gone. Pinned files stay.") }
+                }
                 Section {
                     Link("Privacy", destination: URL(string: "https://github.com/kreatzzz/octavo/blob/main/docs/privacy.md")!)
                     Link("Source code", destination: URL(string: "https://github.com/kreatzzz/octavo")!)

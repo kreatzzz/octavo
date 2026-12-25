@@ -73,6 +73,10 @@ class Reader: Identifiable, Hashable {
     /// How far the first page sits from the sides, for documents with pages that fill the width.
     var margin: CGFloat? { nil }
 
+    /// Finds the changes put aside when Octavo left the screen, and whether anything was changed since.
+    @ObservationIgnored var aside: (() -> URL?)?
+    @ObservationIgnored var asideIsNew = false
+
     init(_ doc: OpenDoc) { self.doc = doc }
 
     /// The entry of the contents being read, when that can be known.
@@ -126,6 +130,12 @@ final class PlainReader: Reader {
 extension Reader {
     /// Picks the reader for a file.
     static func make(_ doc: OpenDoc, _ app: AppModel) -> Reader {
+        let reader = pick(doc, app)
+        reader.aside = { [weak app] in app?.library.aside(of: doc.id) }
+        return reader
+    }
+
+    private static func pick(_ doc: OpenDoc, _ app: AppModel) -> Reader {
         switch doc.kind {
         case "pdf": PdfReader(doc, app.settings)
         case "photo": PhotoReader(doc)

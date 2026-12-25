@@ -163,7 +163,7 @@ fun HomeScreen(library: Library, all: List<Entry>, home: Home, settings: Setting
             }
         }
     }
-    if (choosing) SettingsSheet(settings, updater, { choosing = false; home.defaults = true }) { choosing = false }
+    if (choosing) SettingsSheet(settings, updater, library, { choosing = false; home.defaults = true }) { choosing = false }
     if (home.defaults) DefaultsSheet(defaults) { home.defaults = false }
 }
 

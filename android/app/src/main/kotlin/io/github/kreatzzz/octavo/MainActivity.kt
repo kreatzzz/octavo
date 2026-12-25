@@ -3,6 +3,9 @@ package io.github.kreatzzz.octavo
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -80,7 +83,7 @@ class MainActivity : ComponentActivity(), Octavo {
     private var saving: Reader? = null
 
     private val pick = registerForActivityResult(PickFile()) { uri -> uri?.let(::open) }
-    private val create = registerForActivityResult(CreateFile()) { uri -> uri?.let { write(it) } }
+    private val create = registerForActivityResult(CreateFile()) { uri -> uri?.let(::savedAt) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,9 +110,12 @@ class MainActivity : ComponentActivity(), Octavo {
         }
         lifecycleScope.launch {
             val found = library.recover()
-            if (found.isNotEmpty()) message = "Octavo was closed before you saved. Your changes are in the list as ${found.joinToString(" and ") { "“$it”" }}."
+            if (found.isNotEmpty()) message = listOfNotNull(message, "Octavo was closed before you saved. Your changes are in the list as ${found.joinToString(" and ") { "“$it”" }}.").joinToString(" ")
         }
-        if (savedInstanceState == null) receive(intent)
+        if (savedInstanceState == null) {
+            library.tidy()
+            receive(intent)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -134,7 +140,7 @@ class MainActivity : ComponentActivity(), Octavo {
             0 -> message = "The other app didn't send a file. Try sharing it again."
             1 -> {
                 visiting = readers.isEmpty()
-                open(uris[0])
+                opening(fromOutside = true) { library.open(uris[0], it) }
             }
             else -> collect(uris)
         }
@@ -159,7 +165,7 @@ class MainActivity : ComponentActivity(), Octavo {
     private fun reopen(entry: Entry) = opening { library.reopen(entry, it) }
 
     /** Fetches a file and opens it. Another tap or Back drops the one before. */
-    private fun opening(find: suspend ((Float) -> Unit) -> OpenDoc) {
+    private fun opening(fromOutside: Boolean = false, find: suspend ((Float) -> Unit) -> OpenDoc) {
         message = null
         fetching?.job?.cancel()
         if (readers.isEmpty()) held = library.entries.toList()
@@ -168,14 +174,20 @@ class MainActivity : ComponentActivity(), Octavo {
         now.job = lifecycleScope.launch {
             var opened = false
             try {
-                readers += withContext(Dispatchers.Main) { readerFor(find { now.amount = it }) }
+                val reader = withContext(Dispatchers.Main) { readerFor(find { now.amount = it }) }
+                // Back from another app's file leads to that app. Only documents with changes stay open beneath it.
+                val done = if (fromOutside) readers.filter { !it.dirty } else emptyList()
+                readers.removeAll(done)
+                readers += reader
+                if (fromOutside) visiting = readers.size == 1
+                done.forEach(::leave)
                 opened = true
             } catch (stopped: CancellationException) {
                 throw stopped
             } catch (error: SecurityException) {
                 message = "Octavo no longer has access to that file. Tap “Open a file” to find it again."
             } catch (error: Exception) {
-                message = error.message ?: "That file can't be found any more. It may have been moved or deleted."
+                message = said(error, "That file can't be found any more. It may have been moved or deleted.")
             } finally {
                 if (fetching === now) {
                     fetching = null
@@ -188,7 +200,9 @@ class MainActivity : ComponentActivity(), Octavo {
         }
     }
 
-    private suspend fun readerFor(doc: OpenDoc): Reader = when (doc.kind) {
+    private suspend fun readerFor(doc: OpenDoc): Reader = make(doc).also { it.aside = { library.asideOf(doc.id) } }
+
+    private suspend fun make(doc: OpenDoc): Reader = when (doc.kind) {
         "pdf" -> PdfReader(filesDir, doc, settings)
         "photo" -> if (android.os.Build.VERSION.SDK_INT < 31 && Formats.extension(doc.name) == "avif") WebReader(this, doc, settings, "image") else PhotoReader(doc)
         "video", "audio" -> MediaReader(this, doc)
@@ -233,7 +247,13 @@ class MainActivity : ComponentActivity(), Octavo {
         super.onStop()
         library.save()
         for (reader in readers.filter { it.dirty }) lifecycleScope.launch {
-            runCatching { library.putAside(reader.doc, reader::save) }.onFailure { android.util.Log.w("Octavo", it) }
+            runCatching {
+                reader.asideIsNew = true
+                library.putAside(reader.doc, reader::save)
+            }.onFailure {
+                reader.asideIsNew = false
+                android.util.Log.w("Octavo", it)
+            }
             if (reader !in readers) library.dropAside(reader.doc.id)
         }
     }
@@ -282,17 +302,44 @@ class MainActivity : ComponentActivity(), Octavo {
         write(reader.doc.uri)
     }
 
+    /** A place for a copy was chosen. Android makes the file at once, and it is empty until it's written. */
+    private fun savedAt(target: Uri) {
+        if (saving != null) return write(target)
+        // Octavo was ended while Android's save screen was open. The changes were put aside and are on their way into the list.
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { if (isEmpty(target)) remove(target) }
+            message = listOfNotNull(message, "The copy wasn't saved. Please save it again.").joinToString(" ")
+        }
+    }
+
+    private fun isEmpty(target: Uri) = runCatching { contentResolver.openInputStream(target)!!.use { it.read() < 0 } }.getOrDefault(false)
+
+    private fun remove(target: Uri) { runCatching { DocumentsContract.deleteDocument(contentResolver, target) } }
+
     private fun write(target: Uri) = attempt {
         val reader = saving ?: return@attempt
         saving = null
         val changed = reader.dirty
         val finished = File(cacheDir, "save/${reader.doc.id.hashCode()}").also { it.parentFile!!.mkdirs() }
-        reader.save(finished)
+        val original = target == reader.doc.uri
+        // An empty file is of no use to anyone. One that was there before stays.
+        val new = !original && withContext(Dispatchers.IO) { isEmpty(target) }
+        try {
+            reader.save(finished)
+        } catch (error: Exception) {
+            if (new) withContext(Dispatchers.IO) { remove(target) }
+            throw error
+        }
         withContext(Dispatchers.IO) {
             // "wt" empties the target first. Without it a shorter file would keep the old one's tail.
             fun put(from: File) = contentResolver.openOutputStream(target, "wt")!!.use { to -> from.inputStream().use { it.copyTo(to) } }
             // If replacing the original stops halfway, put back the version that was opened.
-            runCatching { put(finished) }.onFailure { if (target == reader.doc.uri) reader.doc.file?.let(::put) }.getOrThrow()
+            runCatching { put(finished) }.onFailure { error ->
+                if (new) remove(target)
+                if (!original) throw Problem(if (isFull(error)) "The copy couldn't be saved: there isn't enough free space there. Your file is unchanged." else "The copy couldn't be saved there. Your file is unchanged. Try another folder.")
+                runCatching { put(reader.doc.file!!) }.onFailure { throw Problem("The original couldn't be written, and may now be incomplete. Use “Save a copy” now to keep your work.") }
+                throw error
+            }
             finished.delete()
         }
         toast("Saved")
@@ -313,7 +360,7 @@ class MainActivity : ComponentActivity(), Octavo {
         readers += WebReader(this, doc, settings, kind)
     }
 
-    private fun toast(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
+    private fun toast(text: String) = android.widget.Toast.makeText(this, text, if (text.length > 40) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT).show()
 
     private fun attempt(block: suspend () -> Unit) {
         lifecycleScope.launch {
@@ -323,10 +370,19 @@ class MainActivity : ComponentActivity(), Octavo {
                 toast("No other app on this phone can do that.")
             } catch (error: Exception) {
                 android.util.Log.w("Octavo", error)
-                toast("That didn't work. Your file is unchanged.")
+                toast(said(error, "That didn't work. Your file is unchanged."))
             }
         }
     }
+}
+
+private fun isFull(error: Throwable) = generateSequence(error) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.ENOSPC }
+
+/** What to tell the person about an error. The system's own words are never shown. */
+private fun said(error: Exception, otherwise: String) = when {
+    error is Problem -> error.message!!
+    isFull(error) -> "There isn't enough free space on this phone."
+    else -> otherwise
 }
 
 /** A file on its way in. `amount` is how much of it has arrived, when that can be known. */

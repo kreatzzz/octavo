@@ -68,7 +68,12 @@ final class Library {
         let (entry, file) = try await Task.detached { try Self.bring(url, into: docs) }.value
         remember(entry)
         trim(keeping: entry.id)
-        return OpenDoc(id: entry.id, name: entry.name, kind: entry.kind, size: entry.size, file: file, original: url, fraction: self.entry(entry.id)?.fraction ?? 0)
+        return OpenDoc(id: entry.id, name: entry.name, kind: entry.kind, size: entry.size, file: file, original: Self.isOurs(url) ? nil : url, fraction: self.entry(entry.id)?.fraction ?? 0)
+    }
+
+    /// Some apps hand over a copy instead of the file. iOS puts it into Octavo's own Inbox, so replacing it would change nothing outside.
+    nonisolated private static func isOurs(_ url: URL) -> Bool {
+        url.resolvingSymlinksInPath().path.hasPrefix(URL.homeDirectory.resolvingSymlinksInPath().path + "/")
     }
 
     nonisolated private static func bring(_ url: URL, into docs: URL) throws -> (Entry, URL) {
@@ -90,13 +95,15 @@ final class Library {
         hash.update(data: try handle.read(upToCount: 1 << 20) ?? Data())
         hash.update(data: Data(String(size).utf8))
         try? handle.close()
+        // The copy in the Inbox has done its work.
+        if isOurs(url), url.pathComponents.contains(where: { $0.hasSuffix("Inbox") }) { try? FileManager.default.removeItem(at: url) }
         let id = hash.finalize().prefix(12).map { String(format: "%02x", $0) }.joined()
         let folder = docs.appending(path: id)
         try? FileManager.default.removeItem(at: folder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: name)
         try FileManager.default.moveItem(at: temp, to: file)
-        return (Entry(id: id, name: name, kind: Formats.shared.detect(file, name: name), size: size, bookmark: try? url.bookmarkData()), file)
+        return (Entry(id: id, name: name, kind: Formats.shared.detect(file, name: name), size: size, bookmark: isOurs(url) ? nil : try? url.bookmarkData()), file)
     }
 
     func reopen(_ entry: Entry) async throws -> OpenDoc {
@@ -127,6 +134,10 @@ final class Library {
         let name = doc.name as NSString
         let ending = name.pathExtension.isEmpty ? "" : ".\(name.pathExtension)"
         try FileManager.default.copyItem(at: edited, to: folder.appending(path: name.deletingPathExtension + " (unsaved changes)" + ending))
+    }
+
+    func aside(of id: String) -> URL? {
+        try? FileManager.default.contentsOfDirectory(at: aside.appending(path: id), includingPropertiesForKeys: nil).first
     }
 
     func dropAside(_ id: String) { try? FileManager.default.removeItem(at: aside.appending(path: id)) }
@@ -209,6 +220,19 @@ final class Library {
         try? FileManager.default.removeItem(at: cover(of: entry.id))
         faces.removeObject(forKey: entry.id as NSString)
         save()
+    }
+
+    /// Forgets every file that isn't pinned, and Octavo's copies of them.
+    func clear() {
+        for entry in entries where !entry.kept { remove(entry) }
+        Self.tidy()
+    }
+
+    /// Files made on the way, to share, save or look inside an archive. Nothing needs them once Octavo starts anew.
+    /// The Inbox stays: another app may have just put a file there.
+    static func tidy() {
+        let files = FileManager.default
+        for file in (try? files.contentsOfDirectory(at: files.temporaryDirectory, includingPropertiesForKeys: nil)) ?? [] where !file.lastPathComponent.hasSuffix("Inbox") { try? files.removeItem(at: file) }
     }
 
     func save() {

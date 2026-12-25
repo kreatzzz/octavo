@@ -3,6 +3,8 @@ import SwiftUI
 @main
 struct OctavoApp: App {
     @State private var app = AppModel()
+
+    init() { Library.tidy() }
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {

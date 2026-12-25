@@ -125,6 +125,31 @@ const cases: Case[] = [
     },
   },
   {
+    // In a long document only the changed paragraph is drawn again, and it looks as it does when everything is.
+    file: "long.docx", kind: "word", saveAs: "long-changed.docx",
+    edit: async (page) => {
+      const block = page.locator(".word p:not([class*=eading])").nth(300);
+      const at = await block.getAttribute("data-at");
+      const same = page.locator(`.word p[data-at="${at}"]`);
+      await block.scrollIntoViewIfNeeded();
+      await block.click();
+      await page.keyboard.press("Home");
+      await page.keyboard.type("Changed: ");
+      const start = Date.now();
+      await page.getByRole("button", { name: "Bold" }).click();
+      await same.locator("span", { hasText: "Changed: " }).first().waitFor();
+      await page.waitForFunction((at) => getComputedStyle(document.querySelector(`.word p[data-at="${at}"] span:not(:empty)`)!).fontWeight === "700", at);
+      const time = Date.now() - start;
+      const look = () => same.evaluate((node: HTMLElement) => { node.classList.remove("active"); return node.outerHTML.replace(` class=""`, ""); });
+      const once = await look();
+      await page.evaluate(() => window.octavo.receive({ type: "edit", on: false }));
+      await page.waitForTimeout(4000);
+      if ((await look()) !== once) throw new Error(`The paragraph looks different once all is drawn again:\n${once}\n${await look()}`);
+      console.log(`     bold in a long document: ${time} ms`);
+      if (time > 1500) throw new Error(`Bold took ${time} ms`);
+    },
+  },
+  {
     file: "budget.xlsx", kind: "sheet",
     edit: async (page) => {
       await page.locator(".grid").first().click({ position: { x: 90, y: 150 } });
@@ -358,8 +383,8 @@ async function run(browser: Browser, test: Case, index: number): Promise<string[
         await page.waitForTimeout(300);
         if (!messages.some((m) => m.type === "dirty" && m.dirty)) problems.push("the change wasn't noticed");
         await page.screenshot({ path: `${shots}/edit-${test.saveAs ?? test.file}.png` });
-        await tell({ type: "save" });
-        await until("saved");
+        await tell({ type: "save", id: 1 });
+        if ((await until("saved", "saveFailed")).type === "saveFailed") throw new Error("saving failed");
         const parts = messages.filter((m) => m.type === "saved").map((m) => Buffer.from(m.part, "base64"));
         await Bun.write(`${shots}/edited/${test.saveAs ?? test.file}`, Buffer.concat(parts));
       }

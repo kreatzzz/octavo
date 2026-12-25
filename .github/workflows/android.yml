@@ -131,7 +131,7 @@ jobs:
           disable-animations: true
           disk-size: 10G
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 android/ci/store.py store/store.apk people && python3 android/ci/store.py store/store.apk files
+          script: python3 android/ci/store.py store/store.apk people && python3 android/ci/store.py store/store.apk trouble && python3 android/ci/store.py store/store.apk files
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: android-screens-store, path: screens, retention-days: 14 }

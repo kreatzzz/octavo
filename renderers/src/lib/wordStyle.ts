@@ -16,10 +16,11 @@ export function tightStyles(zip: Zip): Set<string> {
 /** The class docx-preview gives a style. */
 const className = (id: string) => `docx_${id.replace(/[ .]+/g, "-").replace(/[&]+/g, "and").toLowerCase()}`;
 
-export function finishWord(body: HTMLElement, tight: Set<string>) {
+/** With `only`, nothing but those paragraphs is looked at. */
+export function finishWord(body: HTMLElement, tight: Set<string>, only?: HTMLElement[]) {
   const styleOf = (node: Element | null) => (node?.tagName === "P" ? [...node.classList].find((name) => tight.has(name)) : undefined);
   const lists: { block: HTMLElement; hang: number; size: string; family: string }[] = [];
-  for (const block of body.querySelectorAll<HTMLElement>("p")) {
+  for (const block of only ?? body.querySelectorAll<HTMLElement>("p")) {
     const style = styleOf(block);
     if (style && styleOf(block.nextElementSibling) === style) {
       block.style.marginBottom = "0";
@@ -36,7 +37,7 @@ export function finishWord(body: HTMLElement, tight: Set<string>) {
     block.style.fontFamily = family;
     if (hang > 0) block.style.setProperty("--hang", `${hang}px`);
   }
-  for (const table of body.querySelectorAll("table")) bandTable(table);
+  if (!only) for (const table of body.querySelectorAll("table")) bandTable(table);
 }
 
 /** Word writes down which rows and cells a table style treats differently. Other apps leave that to the reader. */

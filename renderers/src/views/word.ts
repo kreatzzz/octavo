@@ -7,7 +7,7 @@ import { fitToWidth } from "../lib/fit";
 import { finishWord, tightStyles } from "../lib/wordStyle";
 import { paginate } from "../lib/paginate";
 import { mendAll, mendPictures } from "../lib/metafile";
-import { FIELD, fieldLinks, textBoxes, themeColors, unwrap } from "../lib/wordPrepare";
+import { FIELD, complexLooks, fieldLinks, textBoxes, themeColors, unwrap } from "../lib/wordPrepare";
 import { OpenError, type Opener, el, setPinchZoom } from "../view";
 
 const MARK = "octavo-p-";
@@ -25,7 +25,9 @@ export const open: Opener = async ({ bytes, request }, root) => {
   if (/<w:altChunk\b/.test(xml)) notes.push("This document has another file inside it, which is not shown.");
   if (zip.has("word/comments.xml")) notes.push("Comments are not shown.");
 
-  const { outline, fields } = readOutline(zip, xml);
+  const guarded = isGuarded(zip);
+  if (guarded) notes.push("Whoever made this document has protected it against changes.");
+  const outline = readOutline(zip, xml);
   const host = el("div", { className: "word" });
   root.append(host);
   mendPictures(host);
@@ -34,10 +36,27 @@ export const open: Opener = async ({ bytes, request }, root) => {
   const tight = tightStyles(zip);
   let reflow = request.options?.reflow ?? false;
 
+  const looks = () => ({
+    className: "docx",
+    inWrapper: false,
+    ignoreWidth: reflow,
+    ignoreHeight: reflow,
+    ignoreLastRenderedPageBreak: false,
+    renderHeaders: !reflow,
+    renderFooters: !reflow,
+    useBase64URL: false,
+    experimental: !reflow,
+    renderAltChunks: false,
+    h: safeElement,
+  });
+  /** The document as it was when all of its pages were last drawn. */
+  let paged = xml;
+
   const render = async () => {
+    paged = xml!;
     // Each paragraph gets a numbered bookmark before drawing, which ties what is on screen to its place in the file.
     const charts: string[] = [];
-    const marked = textBoxes(unwrap(fieldLinks(markCharts(addMarks(xml!), charts))), colors);
+    const marked = textBoxes(unwrap(fieldLinks(markCharts(addMarks(complexLooks(xml!)), charts))), colors);
     const changes = new Map([[main, new TextEncoder().encode(plainSymbols(marked))]]);
     for (const name of zip.entries.keys()) if (/^word\/(header|footer)\d*\.xml$/.test(name)) changes.set(name, new TextEncoder().encode(plainSymbols(textBoxes(unwrap(zip.text(name)!), colors))));
     const numbering = zip.text("word/numbering.xml");
@@ -45,19 +64,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
     const copy = zip.replace(changes);
     const styles = el("div");
     const body = el("div");
-    await renderAsync(copy, body, styles, {
-      className: "docx",
-      inWrapper: false,
-      ignoreWidth: reflow,
-      ignoreHeight: reflow,
-      ignoreLastRenderedPageBreak: false,
-      renderHeaders: !reflow,
-      renderFooters: !reflow,
-      useBase64URL: false,
-      experimental: !reflow,
-      renderAltChunks: false,
-      h: safeElement,
-    });
+    await renderAsync(copy, body, styles, looks());
     host.replaceChildren(styles, body);
     if (charts.length) placeCharts(body, zip, main, charts);
     host.classList.toggle("reflow", reflow);
@@ -105,6 +112,28 @@ export const open: Opener = async ({ bytes, request }, root) => {
     scrollTo(0, at);
   };
 
+  /** Draws one changed paragraph again. The pages are laid out anew when editing is over, which takes seconds in a long document. */
+  const redrawOne = async (index: number): Promise<void> => {
+    const now = xml!;
+    const paragraph = scanParagraphs(now)[index];
+    if (!paragraph) return;
+    const start = now.slice(0, now.indexOf(">", now.search(/<w:body\b/)) + 1);
+    const only = `${start}${now.slice(paragraph.start, paragraph.end)}</w:body></w:document>`;
+    const changes = new Map<string, Uint8Array | null>([[main, new TextEncoder().encode(plainSymbols(fieldLinks(addMarks(complexLooks(only)))))]]);
+    for (const name of zip.entries.keys()) if (name.startsWith("word/media/")) changes.set(name, null);
+    const body = el("div");
+    await renderAsync(zip.replace(changes), body, el("div"), looks());
+    if (now !== xml) return redrawOne(index);
+    const next = body.querySelector("p");
+    const old = blockOf(index);
+    if (!next || !old || old.isContentEditable) return;
+    next.dataset.at = String(index);
+    const mark = next.querySelector(`[id^="${MARK}"]`);
+    if (mark) mark.id = MARK + index;
+    old.replaceWith(next);
+    finishWord(host, tight, [next.previousElementSibling, next].filter((node) => node instanceof HTMLParagraphElement));
+  };
+
   /** Where the selection starts and ends, counted in letters from the start of the paragraph. */
   const selected = (block: HTMLElement) => {
     const selection = getSelection();
@@ -126,7 +155,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
       const block = blockOf(active!.index);
       if (block?.isContentEditable) finish(block);
       changed(markText(xml!, ...rangeOf(), kind, !isMarked(xml!, ...rangeOf(), kind)));
-      void redraw().then(showActive);
+      void redrawOne(active!.index).then(showActive);
     };
     const button = (label: string, name: string, kind: Mark, look: string) => {
       const node = el("button", { textContent: label, title: name, style: look });
@@ -147,7 +176,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
       const block = blockOf(active!.index);
       if (block?.isContentEditable) finish(block);
       changed(setStyle(xml!, active!.index, style.value || undefined));
-      void redraw().then(showActive);
+      void redrawOne(active!.index).then(showActive);
     });
     bar.replaceChildren(
       button("B", "Bold", "b", "font-weight:700"), button("I", "Italic", "i", "font-style:italic"), button("U", "Underline", "u", "text-decoration:underline"),
@@ -196,10 +225,15 @@ export const open: Opener = async ({ bytes, request }, root) => {
   host.addEventListener("focusout", (event) => {
     const block = event.target as HTMLElement;
     if (!block.isContentEditable) return;
+    const before = xml;
     finish(block);
-    // Moving on to the paragraph below keeps the page as it is. Leaving draws it properly again.
+    if (before === xml && block.dataset.fresh === undefined) return;
     // The wait lets the tap that caused this arrive first, on the bar or on another paragraph.
-    setTimeout(() => { if (!host.querySelector("[contenteditable]") && !bar.contains(document.activeElement)) void redraw().then(showActive); }, 300);
+    setTimeout(() => {
+      const index = indexOf(block);
+      if (index === undefined || !block.isConnected || block.isContentEditable) return;
+      void redrawOne(index).then(() => { if (active?.index === index) showActive(); });
+    }, 300);
   });
   host.addEventListener("input", () => send({ type: "dirty", dirty: true }));
   document.addEventListener("selectionchange", () => {
@@ -225,8 +259,8 @@ export const open: Opener = async ({ bytes, request }, root) => {
       const next = block.cloneNode(false) as HTMLElement;
       next.classList.remove("active");
       next.dataset.at = String(index + 1);
-      next.append(text.slice(at));
-      cutAt(block, at);
+      next.dataset.fresh = "";
+      next.append(cutAt(block, at));
       block.after(next);
       block.removeAttribute("contenteditable");
       type(next, 0);
@@ -265,7 +299,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
   return {
     title: titleOf(zip),
     outline,
-    can: { reflow: true, edit: !fields && !zip.has("_xmlsignatures/origin.sigs") },
+    can: { reflow: true, edit: !guarded && !zip.has("_xmlsignatures/origin.sigs") },
     notes,
     goTo: (id) => document.getElementById(id)?.closest("p")?.scrollIntoView({ block: "start" }),
     setOptions: (options) => {
@@ -279,6 +313,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
       if (!on) (document.activeElement as HTMLElement | null)?.blur();
       active = undefined;
       showBar();
+      if (!on && paged !== xml) void redraw();
     },
     save: async () => zip.replace(new Map([[main, new TextEncoder().encode(xml)]])),
   };
@@ -304,7 +339,7 @@ function cutAt(block: HTMLElement, at: number) {
   const range = document.createRange();
   range.setStart(...placeIn(block, at));
   range.setEnd(block, block.childNodes.length);
-  range.deleteContents();
+  return range.extractContents();
 }
 
 /** The headings this document has a style for. */
@@ -379,7 +414,13 @@ function addMarks(xml: string) {
   return out + xml.slice(from);
 }
 
-function readOutline(zip: Zip, xml: string): { outline: OutlineItem[]; fields: boolean } {
+/** Word asks for a password before changing such a document, so Octavo doesn't change it either. */
+function isGuarded(zip: Zip) {
+  const guard = child(zip.xml("word/settings.xml"), "documentProtection");
+  return /^(1|true|on)$/.test(attr(guard, "enforcement") ?? "");
+}
+
+function readOutline(zip: Zip, xml: string): OutlineItem[] {
   // A style is a heading when it, or a style it is based on, has an outline level.
   const styles = new Map(children(zip.xml("word/styles.xml"), "style").map((style) => [attr(style, "styleId") ?? "", style]));
   const levelOf = (id: string | undefined, depth = 0): number | undefined => {
@@ -390,8 +431,7 @@ function readOutline(zip: Zip, xml: string): { outline: OutlineItem[]; fields: b
     const named = /^heading (\d)$/i.exec(attr(child(style, "name"), "val") ?? "");
     return named ? Number(named[1]) - 1 : levelOf(attr(child(style, "basedOn"), "val"), depth + 1);
   };
-  const doc = parseXml(xml);
-  const outline = [...doc.getElementsByTagNameNS("*", "p")]
+  return [...parseXml(xml).getElementsByTagNameNS("*", "p")]
     .filter((p) => p.prefix === "w")
     .flatMap((p, i) => {
       const props = child(p, "pPr");
@@ -400,5 +440,4 @@ function readOutline(zip: Zip, xml: string): { outline: OutlineItem[]; fields: b
       const title = [...p.getElementsByTagNameNS("*", "t")].map((t) => t.textContent).join("").trim();
       return level !== undefined && level < 6 && title ? [{ id: `${MARK}${i}`, title, level }] : [];
     });
-  return { outline, fields: doc.getElementsByTagNameNS("*", "documentProtection").length > 0 };
 }

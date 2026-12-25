@@ -18,6 +18,15 @@ export const unwrap = (xml: string) =>
     .replace(/<\/?w:(sdt|sdtContent|customXml|smartTag|fldSimple)(?=[\s/>])[^>]*>/g, "");
 
 /** Marks an address that came from a field, because fields have no entry in the document's list of links. */
+/** Scripts for which Word keeps bold and italic apart from the usual ones: Hebrew, Arabic, those of India, Thai, Khmer and so on. */
+export const COMPLEX = /[\u0590-\u109f\u1780-\u17ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+/** Shows their bold and italic, which the Word renderer passes over. */
+export const complexLooks = (xml: string) =>
+  /<w:[bi]Cs\b/.test(xml)
+    ? xml.replace(/(<w:r(?: [^>]*)?>\s*<w:rPr>)((?:(?!<\/w:rPr>)[\s\S])*)(<\/w:rPr>)((?:(?!<\/w:r>)[\s\S])*)/g, (all, start: string, look: string, end: string, text: string) =>
+        COMPLEX.test(text) ? start + ["b", "i"].reduce((now, mark) => (now.includes(`<w:${mark}Cs`) ? now.replace(new RegExp(`<w:${mark}(?=[\\s/>])[^>]*/>`), "").replace(`<w:${mark}Cs`, `<w:${mark}`) : now), look) + end + text : all)
+    : xml;
+
 export const FIELD = "#field:";
 
 /** Older documents, and every reference to a heading or page, keep links as fields. These become ordinary links. */

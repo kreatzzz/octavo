@@ -68,6 +68,11 @@ abstract class Reader(val doc: OpenDoc) {
     open fun goToIndex(index: Int) {}
     open fun changeEditing(on: Boolean) { editing = on }
 
+    /** Finds the changes the app put aside when it left the screen. */
+    var aside: (() -> File?)? = null
+    /** Nothing was changed since they were put aside. */
+    var asideIsNew = false
+
     /** Writes the document with its changes into a new file. */
     open suspend fun save(to: File) { doc.file!!.copyTo(to, overwrite = true) }
     open suspend fun print(activity: Activity) {}

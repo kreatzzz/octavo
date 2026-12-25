@@ -11,9 +11,15 @@ final class WebReader: Reader {
     @ObservationIgnored fileprivate let web: WKWebView
     @ObservationIgnored private let bridge = Bridge()
     @ObservationIgnored private var opened = false
-    @ObservationIgnored private var parts = Data()
     @ObservationIgnored private var printable: CheckedContinuation<Void, Never>?
-    @ObservationIgnored private var saving: CheckedContinuation<Data, Error>?
+    /// Saves on their way. Each has a number, so an answer that comes too late can't be taken for another's.
+    @ObservationIgnored private var saving: [Int: (parts: Data, done: CheckedContinuation<Data, Error>)] = [:]
+    @ObservationIgnored private var saves = 0
+    /// Holds what the page shows: the file, or the changes put aside when iOS ended the page.
+    @ObservationIgnored private let source: DocumentScheme
+    @ObservationIgnored private var brought = false
+    @ObservationIgnored private var openedAt = Date.distantPast
+    @ObservationIgnored private var starting: Task<Void, Error>?
     /// The height under the top controls.
     @ObservationIgnored private var covered: CGFloat = 0
     private var pageReady = false
@@ -28,7 +34,8 @@ final class WebReader: Reader {
         self.settings = settings
         self.kind = kind ?? doc.kind
         let setup = WKWebViewConfiguration()
-        setup.setURLSchemeHandler(DocumentScheme(doc.file), forURLScheme: DocumentScheme.name)
+        source = DocumentScheme(doc.file)
+        setup.setURLSchemeHandler(source, forURLScheme: DocumentScheme.name)
         setup.websiteDataStore = .nonPersistent()
         setup.dataDetectorTypes = []
         setup.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -52,7 +59,16 @@ final class WebReader: Reader {
                 return
             }
             web.configuration.userContentController.add(rules)
-            web.load(URLRequest(url: URL(string: "\(DocumentScheme.name)://app/index.html")!))
+            load()
+        }
+    }
+
+    private func load() {
+        web.load(URLRequest(url: URL(string: "\(DocumentScheme.name)://app/index.html")!))
+        starting?.cancel()
+        starting = Task {
+            try await Task.sleep(for: .seconds(30))
+            if !pageReady { failure = Failure(kind: .damaged, text: "This file couldn’t be shown. Close it and open it again.") }
         }
     }
 
@@ -74,7 +90,9 @@ final class WebReader: Reader {
         func number(_ key: String) -> Double { (message[key] as? NSNumber)?.doubleValue ?? 0 }
         func flag(_ key: String, in object: [String: Any]) -> Bool { object[key] as? Bool ?? false }
         switch text("type") {
-        case "ready": pageReady = true
+        case "ready":
+            pageReady = true
+            starting?.cancel()
         case "opened":
             title = text("title").isEmpty ? nil : text("title")
             outline = (message["outline"] as? [[String: Any]] ?? []).map {
@@ -87,6 +105,8 @@ final class WebReader: Reader {
                 edit: flag("edit", in: able) && !doc.inArchive, print: !["ebook", "database", "comic", "bytes"].contains(kind)
             )
             ready = true
+            openedAt = Date()
+            if editing { tell("edit", ["on": true]) }
         case "failed":
             let reason: FailureKind = switch text("reason") {
             case "password": .password
@@ -101,14 +121,14 @@ final class WebReader: Reader {
         case "found": found = Found(current: Int(number("current")), count: Int(number("count")))
         case "tap": if !editing { controls.toggle() }
         case "link": follow(URL(string: text("url")))
-        case "dirty": dirty = flag("dirty", in: message)
+        case "dirty":
+            dirty = flag("dirty", in: message) || brought
+            asideIsNew = false
         case "saved":
-            parts.append(Data(base64Encoded: text("part")) ?? Data())
-            if flag("last", in: message) {
-                saving?.resume(returning: parts)
-                saving = nil
-                parts = Data()
-            }
+            let id = Int(number("id"))
+            saving[id]?.parts.append(Data(base64Encoded: text("part")) ?? Data())
+            if flag("last", in: message) { finish(id) { .success($0) } }
+        case "saveFailed": finish(Int(number("id"))) { _ in .failure(Problem("The changes couldn’t be written. Your file is unchanged.")) }
         case "printable":
             printable?.resume()
             printable = nil
@@ -116,12 +136,41 @@ final class WebReader: Reader {
         }
     }
 
-    fileprivate func crashed() {
-        failure = Failure(kind: .tooBig, text: "This file is too big for this device’s memory.")
-        saving?.resume(throwing: Problem("Something went wrong while showing this file. Close it and open it again."))
-        saving = nil
+    private func finish(_ id: Int, _ result: (Data) -> Result<Data, Error>) {
+        guard let save = saving.removeValue(forKey: id) else { return }
+        save.done.resume(with: result(save.parts))
+    }
+
+    /// The page is gone, and the app goes on. iOS often ends it to get memory back while Octavo is out of sight.
+    /// Then it is loaded again at the same place, with the changes put aside when Octavo left the screen.
+    fileprivate func ended() {
+        for id in saving.keys { finish(id) { _ in .failure(Problem("Something went wrong while showing this file. Your file is unchanged.")) } }
         printable?.resume()
         printable = nil
+        let visible = UIApplication.shared.applicationState == .active
+        // In front of someone, a page that ends while opening or right after would only do so again.
+        if visible, !ready || openedAt.timeIntervalSinceNow > -10 { failure = Failure(kind: .tooBig, text: "This file is too big for this device’s memory.") }
+        pageReady = false
+        opened = false
+        ready = false
+        found = nil
+        if dirty {
+            if let kept = aside?() {
+                source.file = kept
+                brought = true
+                if !asideIsNew { message = "Something went wrong while showing this file. Your last few changes may be missing." }
+            } else {
+                dirty = false
+                editing = false
+                failure = Failure(kind: .damaged, text: "Something went wrong while showing this file, and changes you hadn’t saved are lost. The file itself is as it was.")
+            }
+        }
+        guard failure == nil else { return }
+        Task {
+            // Loaded out of sight, it would only be ended again.
+            while UIApplication.shared.applicationState == .background { try await Task.sleep(for: .milliseconds(300)) }
+            load()
+        }
     }
 
     private func tell(_ type: String, _ fields: [String: Any] = [:]) {
@@ -148,19 +197,37 @@ final class WebReader: Reader {
 
     override func current() async throws -> URL {
         guard dirty else { return doc.file }
-        let data: Data = try await withCheckedThrowingContinuation { next in
-            parts = Data()
-            saving = next
-            tell("save")
-        }
         let url = try outgoing()
+        // Before the page has the changes again, the file it is about to open is the answer.
+        guard ready else {
+            try FileManager.default.copyItem(at: source.file, to: url)
+            return url
+        }
+        saves += 1
+        let id = saves
+        let limit = Task {
+            try await Task.sleep(for: .seconds(60))
+            finish(id) { _ in .failure(Problem("Saving took too long. Your file is unchanged.")) }
+        }
+        defer { limit.cancel() }
+        let data: Data = try await withCheckedThrowingContinuation { next in
+            saving[id] = (Data(), next)
+            tell("save", ["id": id])
+        }
         try data.write(to: url)
         return url
     }
 
     override func printing() async -> UIPrintInteractionController? {
         // The page first lays out what isn't on screen: the rest of a sheet, or every slide.
+        let limit = Task {
+            try await Task.sleep(for: .seconds(30))
+            printable?.resume()
+            printable = nil
+        }
+        defer { limit.cancel() }
         await withCheckedContinuation { next in
+            printable?.resume()
             printable = next
             tell("print")
         }
@@ -180,6 +247,7 @@ final class WebReader: Reader {
     }
 
     override func close() {
+        starting?.cancel()
         web.stopLoading()
         web.configuration.userContentController.removeAllScriptMessageHandlers()
     }
@@ -216,7 +284,7 @@ final class WebReader: Reader {
             ]
             if reader.opened { return reader.tell("theme", ["theme": theme]) }
             reader.opened = true
-            reader.tell("open", ["url": "document", "name": reader.doc.name, "kind": reader.kind, "theme": theme, "options": options, "fraction": reader.doc.fraction])
+            reader.tell("open", ["url": "document", "name": reader.doc.name, "kind": reader.kind, "theme": theme, "options": options, "fraction": reader.place?.fraction ?? reader.doc.fraction])
         }
     }
 }
@@ -241,13 +309,13 @@ private final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
         return own && action.navigationType == .other ? .allow : .cancel
     }
 
-    func webViewWebContentProcessDidTerminate(_ web: WKWebView) { reader?.crashed() }
+    func webViewWebContentProcessDidTerminate(_ web: WKWebView) { reader?.ended() }
 }
 
 /// Serves Octavo's own renderers and the one open document. Anything else is refused.
 private final class DocumentScheme: NSObject, WKURLSchemeHandler {
     static let name = "octavo"
-    private let file: URL
+    var file: URL
     private let types = ["html": "text/html", "js": "text/javascript", "css": "text/css", "wasm": "application/wasm", "woff2": "font/woff2", "json": "application/json"]
 
     init(_ file: URL) { self.file = file }

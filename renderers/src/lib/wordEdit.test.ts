@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { markText, removeParagraph, replaceParagraphText, scanParagraphs, setStyle, splitParagraph } from "./wordEdit";
+import { isMarked, markText, removeParagraph, replaceParagraphText, scanParagraphs, setStyle, splitParagraph } from "./wordEdit";
+import { complexLooks } from "./wordPrepare";
 
 const run = (text: string, look = "") => `<w:r>${look && `<w:rPr>${look}</w:rPr>`}<w:t>${text}</w:t></w:r>`;
 const doc = (...paragraphs: string[]) => `<w:body>${paragraphs.join("")}<w:sectPr/></w:body>`;
@@ -9,7 +10,7 @@ const heading = '<w:pPr><w:pStyle w:val="Heading1"/><w:spacing w:after="0"/></w:
 test("marks part of a run and leaves the rest alone", () => {
   const xml = doc(`<w:p>${run("one two three", '<w:color w:val="FF0000"/>')}</w:p>`);
   expect(markText(xml, 0, 4, 7, "b", true)).toBe(
-    doc('<w:p><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve">one </w:t></w:r><w:r><w:rPr><w:b/><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve">two</w:t></w:r><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve"> three</w:t></w:r></w:p>'),
+    doc('<w:p><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve">one </w:t></w:r><w:r><w:rPr><w:b/><w:bCs/><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve">two</w:t></w:r><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve"> three</w:t></w:r></w:p>'),
   );
 });
 test("marks across runs, and takes a mark off again", () => {
@@ -18,7 +19,17 @@ test("marks across runs, and takes a mark off again", () => {
   expect(texts(on)).toEqual(["one two"]);
   const off = markText(on, 0, 0, 7, "b", false);
   expect(off).not.toContain("<w:b/>");
-  expect(off).toContain('<w:rPr><w:b w:val="0"/><w:i/></w:rPr>');
+  expect(off).toContain('<w:rPr><w:b w:val="0"/><w:bCs w:val="0"/><w:i/></w:rPr>');
+});
+test("bold in Hindi and Arabic is kept apart from other bold", () => {
+  for (const word of ["नमस्ते", "مرحبا"]) {
+    const plain = doc(`<w:p>${run(word, "<w:b/>")}</w:p>`);
+    expect(isMarked(plain, 0, 0, 3, "b")).toBe(false);
+    expect(isMarked(markText(plain, 0, 0, word.length, "b", true), 0, 0, 3, "b")).toBe(true);
+    expect(complexLooks(doc(`<w:p>${run(word, "<w:b w:val=\"0\"/><w:bCs/><w:iCs/>")}</w:p>`))).toBe(doc(`<w:p>${run(word, "<w:b/><w:i/>")}</w:p>`));
+  }
+  const english = doc(`<w:p>${run("hello", "<w:bCs/>")}</w:p>`);
+  expect(complexLooks(english)).toBe(english);
 });
 test("keeps text that shares a run with the marked one", () => {
   const xml = doc('<w:p><w:r w:rsidR="1"><w:t>one</w:t><w:lastRenderedPageBreak/><w:t>two</w:t><w:t>three</w:t></w:r></w:p>');

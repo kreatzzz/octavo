@@ -30,7 +30,6 @@ const openers: Record<string, () => Promise<{ open: Opener }>> = {
 const root = document.getElementById("root")!;
 let view: View = {};
 let finder = new Finder(() => [root]);
-let busy = false;
 let request: OpenRequest;
 
 function applyTheme(theme: Theme) {
@@ -153,14 +152,14 @@ async function receive(message: FromHost) {
       // Charts draw themselves over a moment, so give them one before the system takes its copy.
       return void setTimeout(() => send({ type: "printable" }), document.querySelector("#print canvas, #print svg") ? 1200 : 100);
     case "save":
-      if (busy || !view.save) return;
-      busy = true;
       // A cell or paragraph still being typed in counts too. Leaving it writes it down.
       (document.activeElement as HTMLElement | null)?.blur();
       try {
-        sendFile(await view.save());
-      } finally {
-        busy = false;
+        if (!view.save) throw new Error("There is nothing to save.");
+        sendFile(message.id, await view.save());
+      } catch (error) {
+        console.error(error);
+        send({ type: "saveFailed", id: message.id });
       }
   }
 }

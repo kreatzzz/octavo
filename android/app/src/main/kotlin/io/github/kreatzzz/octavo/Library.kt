@@ -43,7 +43,8 @@ data class Entry(
 /** A file ready for a reader. Everything except audio and video is a private copy, so the original can't be changed by accident. */
 data class OpenDoc(val id: String, val name: String, val kind: String, val size: Long, val file: File?, val uri: Uri, val fraction: Float = 0f, val inArchive: Boolean = false)
 
-class TooBig : IOException("This file is too big to open.")
+/** A problem in words for the person. Any other error gets a sentence from whoever catches it. */
+class Problem(text: String) : IOException(text)
 
 class Library(private val context: Context) {
     val formats = Formats(context)
@@ -85,7 +86,7 @@ class Library(private val context: Context) {
         }
         val temp = File.createTempFile("open", null, context.cacheDir)
         try {
-            val stream = resolver.openInputStream(uri) ?: throw IOException("This file can't be found any more. It may have been moved or deleted.")
+            val stream = resolver.openInputStream(uri) ?: throw Problem("This file can't be found any more. It may have been moved or deleted.")
             stream.use { from ->
                 temp.outputStream().use { to ->
                     val buffer = ByteArray(1 shl 16)
@@ -118,7 +119,7 @@ class Library(private val context: Context) {
         val copy = File(docs, entry.id).listFiles()?.firstOrNull()
         // The original first, in case it has changed since. The private copy is the fallback.
         entry.uri?.let { uri -> runCatching { return open(Uri.parse(uri), progress).also { if (it.id != entry.id) replace(entry, it.id) } }.onFailure { if (it is CancellationException) throw it } }
-        copy ?: throw IOException("${entry.name} has been moved or deleted.")
+        copy ?: throw Problem("${entry.name} has been moved or deleted.")
         remember(entry)
         return OpenDoc(entry.id, entry.name, entry.kind, copy.length(), copy, Uri.fromFile(copy), entry.fraction)
     }
@@ -154,6 +155,19 @@ class Library(private val context: Context) {
         save()
     }
 
+    /** Forgets every file that isn't pinned, and Octavo's copies of them. */
+    fun clear() {
+        entries.filterNot { it.kept }.forEach(::remove)
+        tidy(0)
+    }
+
+    /** Files made on the way, to share, save, print or look inside an archive. An app that got one may need it for a while. */
+    fun tidy(age: Long = 24 * 3600_000) {
+        val old = System.currentTimeMillis() - age
+        context.cacheDir.listFiles().orEmpty().filter { file -> TEMPORARY.any(file.name::startsWith) }
+            .forEach { it.walkBottomUp().filter { file -> file.lastModified() <= old }.forEach(File::delete) }
+    }
+
     fun save() {
         val list = JSONArray()
         for (entry in entries) list.put(
@@ -178,6 +192,8 @@ class Library(private val context: Context) {
             if (!temp.renameTo(file)) temp.copyTo(file, overwrite = true).also { temp.delete() }
         }
     }
+
+    fun asideOf(id: String): File? = File(aside, id).listFiles()?.firstOrNull()
 
     fun dropAside(id: String) { File(aside, id).deleteRecursively() }
 
@@ -230,6 +246,8 @@ class Library(private val context: Context) {
     }
 
     companion object {
+        private val TEMPORARY = listOf("share", "save", "inside", "print", "open", "aside")
+
         /** File names come from other people. Only the last part is used, without anything a path could be made of. */
         fun safeName(name: String): String =
             name.substringAfterLast('/').substringAfterLast('\\').filter { it.code >= 32 }.trim().trimStart('.').takeLast(120).ifEmpty { "File" }

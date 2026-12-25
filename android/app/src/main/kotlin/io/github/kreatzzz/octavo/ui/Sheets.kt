@@ -40,6 +40,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.kreatzzz.octavo.BuildConfig
+import io.github.kreatzzz.octavo.Library
 import io.github.kreatzzz.octavo.Settings
 import io.github.kreatzzz.octavo.Step
 import io.github.kreatzzz.octavo.Updater
@@ -76,7 +78,7 @@ fun Sheet(onClose: () -> Unit, tall: Boolean = false, content: @Composable () ->
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsSheet(settings: Settings, updater: Updater, onDefaults: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
+fun SettingsSheet(settings: Settings, updater: Updater, library: Library, onDefaults: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
     val context = LocalContext.current
     var licences by remember { mutableStateOf(false) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(20.dp)) {
@@ -100,6 +102,17 @@ fun SettingsSheet(settings: Settings, updater: Updater, onDefaults: () -> Unit, 
         if (Build.VERSION.SDK_INT >= 31) Choice("Use wallpaper colours", settings.wallpaperColors, settings::chooseWallpaperColors)
         Choice("Dark pages", settings.darkPages, settings::chooseDarkPages, "Show PDF pages dark when dark mode is on.")
         Text("Open files with Octavo", Modifier.fillMaxWidth().clickable(onClick = onDefaults).padding(vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
+        if (library.entries.any { !it.kept }) {
+            var asking by remember { mutableStateOf(false) }
+            Text("Clear list", Modifier.fillMaxWidth().clickable { asking = true }.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
+            if (asking) AlertDialog(
+                { asking = false },
+                title = { Text("Clear the list?") },
+                text = { Text("Octavo forgets these files and deletes its copies. The originals stay where they are. Files that exist only in Octavo are gone. Pinned files stay.") },
+                confirmButton = { TextButton({ asking = false; library.clear() }) { Text("Clear") } },
+                dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
+            )
+        }
         if (Updater.ON) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Choice("Check for updates automatically", settings.updates, settings::chooseUpdates, "Once a day, from GitHub. Nothing about you or your files is sent. Octavo uses the internet for nothing else.")
             if (updater.step != Step.Checking && updater.step !is Step.Loading) Text("Check now", Modifier.clickable { updater.check(asked = true) }.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)

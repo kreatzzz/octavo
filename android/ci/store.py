@@ -1,12 +1,12 @@
 """Tries the build for app stores the way a first-time user, a careless one and a hostile file would.
 
-    python3 android/ci/store.py STORE.apk part      part is "people" or "files"
+    python3 android/ci/store.py STORE.apk part      part is "people", "trouble" or "files"
 """
 import re, sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from phone import APP, SHOTS, adb, expect, file_link, find, nodes, picture, see, shell, start, tap, view
+from phone import APP, DATA, SHOTS, adb, expect, file_link, find, nodes, picture, see, shell, start, tap, view
 
 SMALL = 48  # dp, the smallest thing a finger should have to hit
 
@@ -135,6 +135,96 @@ def people():
     expect(bad == 0, "every control has a name and room for a finger")
 
 
+def change(name):
+    """Opens a file and types something into it, without saving."""
+    view(file_link(name))
+    tap("^Edit$", inside=APP)
+    time.sleep(2)
+    shell("input tap 500 900")
+    time.sleep(1)
+    shell("input text Zebra")
+    time.sleep(2)
+
+
+def end_page():
+    """Leaves Octavo and ends the process that draws its web pages, as Android does when memory is short."""
+    shell("input keyevent HOME")
+    time.sleep(6)
+    page = shell("pgrep -f sandboxed_process").split()
+    expect(page, "the page has a process of its own")
+    shell(f"kill -9 {' '.join(page)}")
+    time.sleep(3)
+    shell(f"am start -W -n {APP}/.MainActivity")
+    time.sleep(4)
+
+
+def on_top():
+    return re.search(r"ResumedActivity.*? (\S+)/", shell("dumpsys activity activities"))[1]
+
+
+def trouble():
+    """What Android does to an app that isn't in front."""
+    view(file_link("history.docx"))
+    see("^Share$", inside=APP)
+    for _ in range(4):
+        shell("input swipe 500 1500 500 500 150")
+    time.sleep(2)
+    before = see(r"^\d+ of \d+$", inside=APP).get("text")
+    end_page()
+    see("^Share$", inside=APP)
+    expect(find("too big|went wrong", inside=APP, wait=2) is None, "a page ended in the background comes back")
+    after = see(r"^\d+ of \d+$", inside=APP).get("text")
+    expect(before == after and not before.startswith("1 "), f"at the place it was: {before}, {after}")
+    picture("store-page-back")
+
+    change("notes.txt")
+    end_page()
+    expect(find("Zebra", inside=APP) is not None, "with the change that wasn't saved")
+    picture("store-page-back-changed")
+
+    # And again, after going on with the changed one.
+    end_page()
+    expect(find("Zebra", inside=APP) is not None, "a second time as well")
+    if find("^Done$", inside=APP, wait=2) is not None:
+        tap("^Done$", inside=APP)
+    else:
+        shell("input keyevent BACK")
+        time.sleep(1)
+    see("^Save your changes\\?$", inside=APP)
+    tap("^Save a copy$", inside=APP)
+    see("(?i)^save$")
+    # Android ends the app while its own save screen is open.
+    shell(f"am kill {APP}")
+    time.sleep(2)
+    expect(not shell(f"pidof {APP}").strip(), "Android ended the app behind the save screen")
+    tap("(?i)^save$")
+    see("wasn't saved", inside=APP)
+    see("Your changes are in the list", inside=APP)
+    picture("store-save-interrupted")
+    left = shell("find /sdcard -name 'notes*' -size 0 2>/dev/null").strip()
+    expect(not left, f"no empty file stays behind: {left}")
+    tap(r"^notes \(unsaved changes\).txt$", inside=APP)
+    expect(find("Zebra", inside=APP) is not None, "the changes are still there")
+
+    # Files from other apps don't pile up, and Back leads out of Octavo.
+    start()
+    view(file_link("notes.txt"))
+    view(file_link("budget.xlsx"))
+    see("^budget.xlsx$", inside=APP)
+    shell("input keyevent BACK")
+    time.sleep(2)
+    expect(on_top() != APP, f"Back leads to the other app: {on_top()}")
+
+    start()
+    tap("^Settings$", inside=APP)
+    tap("^Clear list$", inside=APP)
+    picture("store-clear")
+    tap("^Clear$", inside=APP)
+    shell("input keyevent BACK")
+    see("^Open almost any file", inside=APP)
+    expect(not shell(f"find {DATA}/files/docs -type f").strip(), "nothing stays of files taken off the list")
+
+
 def files():
     """Broken, empty, enormous and dishonest files. Octavo has to say something useful and stay up."""
     shell("""cd /sdcard/Download && head -c 300000 /dev/urandom > noise.pdf && head -c 300000 /dev/urandom > noise.docx && head -c 300000 /dev/urandom > noise.jpg
@@ -177,7 +267,7 @@ shell("settings put secure immersive_mode_confirmations confirmed; settings put 
 asked = re.findall(r"android\.permission\.(\w+)", shell(f"dumpsys package {APP}").split("requested permissions:")[-1].split("install permissions:")[0])
 expect(not {"INTERNET", "REQUEST_INSTALL_PACKAGES"} & set(asked), f"the store build asks for no internet and installs nothing: {asked}")
 try:
-    people() if sys.argv[2] == "people" else files()
+    {"people": people, "trouble": trouble, "files": files}[sys.argv[2]]()
     print("All good")
 finally:
     picture("store-last")

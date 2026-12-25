@@ -26,8 +26,11 @@ final class AppModel {
         held = nil
         bring { doc in
             var way = Transaction()
-            way.disablesAnimations = fromOutside && self.path.isEmpty
-            withTransaction(way) { self.push(doc) }
+            way.disablesAnimations = fromOutside
+            withTransaction(way) {
+                // Files from other apps would pile up otherwise. Only documents with changes stay open beneath a new one.
+                if fromOutside { self.path = self.path.filter(\.dirty) + [Reader.make(doc, self)] } else { self.push(doc) }
+            }
         } from: { try await self.library.open(url) }
     }
 
@@ -115,7 +118,9 @@ final class AppModel {
         let time = UIApplication.shared.beginBackgroundTask()
         Task {
             for reader in changed {
-                if let edited = try? await reader.current(), path.contains(reader), reader.dirty { try? library.putAside(reader.doc, edited) }
+                reader.asideIsNew = true
+                if let edited = try? await reader.current(), path.contains(reader), reader.dirty, (try? library.putAside(reader.doc, edited)) != nil { continue }
+                reader.asideIsNew = false
             }
             UIApplication.shared.endBackgroundTask(time)
         }
@@ -142,7 +147,7 @@ final class AppModel {
     private func attempt(_ work: @escaping () async throws -> Void) {
         Task {
             do { try await work() } catch {
-                let alert = UIAlertController(title: "That didn’t work", message: "Your file is unchanged.", preferredStyle: .alert)
+                let alert = UIAlertController(title: "That didn’t work", message: (error as? Problem)?.errorDescription ?? "Your file is unchanged.", preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: "OK", style: .default))
                 present(alert)
             }
