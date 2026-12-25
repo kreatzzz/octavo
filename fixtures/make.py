@@ -85,6 +85,13 @@ def pdfs():
     c.save()
     with pikepdf.open(path) as pdf:
         pdf.save(OUT / "locked.pdf", encryption=pikepdf.Encryption(user="octavo", owner="octavo", R=6))
+        # Looks signed to a reader. What matters is that none of these bytes ever change.
+        mark = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Sig, Filter=pikepdf.Name("/Adobe.PPKLite"), SubFilter=pikepdf.Name("/adbe.pkcs7.detached"), ByteRange=[0, 1000, 2000, 1000], Contents=pikepdf.String(b"0" * 64)))
+        field = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Widget, FT=pikepdf.Name.Sig, T="signature", V=mark, Rect=[0, 0, 0, 0], F=132, P=pdf.pages[1].obj))
+        pdf.Root.AcroForm.Fields.append(field)
+        pdf.Root.AcroForm.SigFlags = 3
+        pdf.pages[1].Annots = pdf.make_indirect(pikepdf.Array([field]))
+        pdf.save(OUT / "signed.pdf")
     data = path.read_bytes()
     (OUT / "damaged.pdf").write_bytes(data[: len(data) // 2])
     c = canvas.Canvas(str(OUT / "huge.pdf"), pagesize=A4)

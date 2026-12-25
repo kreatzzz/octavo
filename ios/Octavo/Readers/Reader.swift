@@ -133,7 +133,7 @@ extension Reader {
         case "video", "audio": MediaReader(doc)
         case "archive": ArchiveReader(doc) { [weak app] in app?.push($0) }
         case "legacy", "iwork": QuickLookReader(doc)
-        case "unknown": PlainReader(doc, "Octavo doesn’t know this kind of file.")
+        case "unknown": PlainReader(doc, "Octavo doesn’t support this kind of file.")
         default: WebReader(doc, app.settings)
         }
     }

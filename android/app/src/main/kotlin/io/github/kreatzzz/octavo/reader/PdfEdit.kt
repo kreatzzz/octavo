@@ -115,7 +115,7 @@ class PdfEdit(private val reader: PdfReader) {
             }
             reader.forget()
         }
-        if (failed) reader.message = "That change didn't work. Nothing was altered."
+        if (failed) reader.message = "That change couldn't be made. Your file is unchanged."
         reader.changed(relayout)
     }
 
@@ -343,7 +343,7 @@ class PdfEdit(private val reader: PdfReader) {
                 }
             }
             Tool(R.drawable.delete, "Delete") { reader.scope.launch { change("Delete") { page(mark.page).let { it.deleteAnnotation(it.annotations[mark.index]) } } } }
-            Tool(R.drawable.close, "Leave it") { chosen = null }
+            Tool(R.drawable.close, "Deselect") { chosen = null }
             return
         }
         for ((kind, icon, name) in listOf(
@@ -367,9 +367,9 @@ class PdfEdit(private val reader: PdfReader) {
         when (tool) {
             PdfTool.Highlight -> Swatches(markers, marker) { marker = it }
             PdfTool.Draw -> Swatches(inks, ink) { ink = it }
-            PdfTool.Note -> Hint("Tap where the note should go")
+            PdfTool.Note -> Hint("Tap the page to add a note")
             PdfTool.Sign -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Hint("Tap where to sign")
+                Hint("Tap the page to sign")
                 TextButton({ signing = true }) { Text("Draw again") }
             }
         }
@@ -501,7 +501,7 @@ class PdfEdit(private val reader: PdfReader) {
                     signature.writeText(json.toString())
                     signing = false
                     tool = PdfTool.Sign
-                }, enabled = lines.isNotEmpty()) { Text("Use it") }
+                }, enabled = lines.isNotEmpty()) { Text("Use signature") }
             },
             dismissButton = { Row(horizontalArrangement = Arrangement.End) { TextButton({ lines.clear() }) { Text("Clear") }; TextButton({ signing = false }) { Text("Cancel") } } },
         )

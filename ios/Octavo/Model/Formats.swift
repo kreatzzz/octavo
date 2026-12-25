@@ -7,7 +7,7 @@ nonisolated struct Formats: Sendable {
     private var names: [String: String] = [:]
     private var groupOf: [String: String] = [:]
     /// Every heap on the home screen, such as "Sheets", in the order they are offered.
-    static let groups = ["PDF", "Documents", "Sheets", "Slides", "Pictures", "Text", "Books", "Archives", "Film and sound", "Other"]
+    static let groups = ["PDF", "Documents", "Sheets", "Slides", "Pictures", "Text", "Books", "Zip files", "Audio and video", "Other"]
 
     private struct Row: Decodable {
         let name: String

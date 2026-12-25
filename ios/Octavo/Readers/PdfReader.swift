@@ -232,7 +232,7 @@ final class PdfReader: Reader {
     override func current() async throws -> URL {
         guard dirty, let document = view.document else { return doc.file }
         let url = try outgoing()
-        guard document.write(to: url) else { throw Problem("The copy could not be written.") }
+        guard document.write(to: url) else { throw Problem("The copy couldn’t be saved.") }
         return url
     }
 

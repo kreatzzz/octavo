@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Octavo that comes from GitHub updates itself. The one for app stores has neither of these permissions. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Both are for Updater.kt alone, which asks GitHub for new versions of Octavo. Documents never reach the network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application>
+        <receiver android:name=".UpdateAnswer" android:exported="false" />
+    </application>
+</manifest>

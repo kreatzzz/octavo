@@ -6,7 +6,7 @@ import { OpenError, type Opener, el, setPinchZoom } from "../view";
 
 export const open: Opener = async ({ bytes, request }, root) => {
   const zip = new Zip(bytes);
-  if (!zip.has("content.xml")) throw new OpenError("damaged", "This doesn't contain a document.");
+  if (!zip.has("content.xml")) throw new OpenError("damaged", "This isn't an OpenDocument file, although its name says so.");
   if (/<(\w+:)?encryption-data/.test(zip.text("META-INF/manifest.xml") ?? "")) throw new OpenError("password", "This document is locked with a password.");
   const odf = new Odf(zip);
   const body = child(odf.content, "body");

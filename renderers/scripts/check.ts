@@ -72,6 +72,14 @@ const cases: Case[] = [
   { file: "mystery.qqq", kind: "bytes", has: "@ABCDEFG" },
   { file: "history.docx", kind: "word", width: 1100 },
   // Taps on links: an address goes to the app, "#words" have to come into view, and "!words" have to be said.
+  // From fixtures/long.py: more than a hundred pages, all of them the size of a page.
+  { file: "long.docx", kind: "word", outline: 120, look: async (page) => {
+    const [count, tallest, lowest] = await page.evaluate(() => {
+      const all = [...document.querySelectorAll<HTMLElement>("section.docx")].map((sheet) => sheet.offsetHeight);
+      return [all.length, Math.max(...all), Math.min(...all)] as const;
+    });
+    return count > 100 && tallest - lowest < 4 ? [] : [`${count} pages, ${lowest} to ${tallest} px tall`];
+  } },
   { file: "links.docx", kind: "word", taps: [["Web link", WEB], ["Web field", WEB], ["Jump link", FAR], ["Jump field", FAR], ["Reference", FAR], ["Lost link", "!isn’t in this file"], ["File link", "!another file"]] },
   { file: "links.docx", kind: "word", options: { reflow: true }, taps: [["Jump link", FAR]] },
   { file: "links.xlsx", kind: "sheet", taps: [["Web link>Open link", WEB], [`${WEB}>Open link`, WEB], ["Jump link>Go there", FAR], ["Name link>Go there", FAR]] },

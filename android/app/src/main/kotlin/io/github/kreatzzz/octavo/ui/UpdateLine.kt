@@ -32,15 +32,15 @@ fun UpdateLine(updater: Updater, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         when (step) {
             Step.Quiet -> Unit
-            Step.Checking -> Words("Looking for a new version")
-            Step.Newest -> Words("This is the newest version.")
-            Step.Offered -> WithButton("$name is out. ${update?.notes.orEmpty()}".trim(), "Update", updater::download)
+            Step.Checking -> Words("Checking for updates")
+            Step.Newest -> Words("You have the newest version.")
+            Step.Offered -> WithButton("$name is available. ${update?.notes.orEmpty()}".trim(), "Update", updater::download)
             is Step.Loading -> {
                 WithButton("Downloading $name, ${(step.fraction * 100).toInt()}%", "Stop", updater::stop, quiet = true)
                 LinearWavyProgressIndicator({ step.fraction }, Modifier.fillMaxWidth())
             }
-            Step.Ready -> WithButton("$name is ready. Octavo closes while Android installs it. Open it again after that: your files and places stay.", "Install", updater::install)
-            Step.NeedsLeave -> WithButton("Android asks once if Octavo may install its own updates. Turn on “Allow from this source”, then come back here.", "Open settings", {
+            Step.Ready -> WithButton("$name is ready. Octavo will close while Android installs it. Your list and your places stay.", "Install", updater::install)
+            Step.NeedsLeave -> WithButton("Android needs your permission once. In the settings that open next, turn on “Allow from this source”, then come back here.", "Open settings", {
                 context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
             })
             is Step.Trouble -> WithButton(step.text, "Try again", { if (update == null) updater.check(asked = true) else updater.download() }, bad = true)

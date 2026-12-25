@@ -6,7 +6,9 @@ import json, re, sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from phone import APP, DATA, SHOTS, adb, expect, file_link, find, picture, see, shell, start, tap, view
+from phone import APP, DATA, SHOTS, adb, expect, file_link, find, nodes, picture, see, shell, start, tap, view
+
+OTHER = "io.github.kreatzzz.other"
 
 # What file managers, mail and chat apps call files when they hand them over.
 SENT = """application/pdf application/msword application/vnd.openxmlformats-officedocument.wordprocessingml.document application/vnd.ms-excel
@@ -19,16 +21,27 @@ audio/mpeg audio/mp4 audio/aac audio/ogg audio/x-wav audio/wav audio/flac audio/
 message/rfc822 text/calendar text/x-vcard text/vcard application/octet-stream""".split()
 
 
-def answer(app, how):
+def answer(app, how, name):
     """In Android's own question: this app, once or always."""
     see("(?i)^(just once|always)$", wait=20)
     # The app used last is on top and already picked.
     if find(f"(?i)open with {app}$", wait=1) is None:
-        tap(f"^{app}$")
+        tap(f"^{app}$", inside="android")
         time.sleep(1)
-    picture(f"defaults-android-asks-{app.split()[0].lower()}-{how.split()[-1]}")
+    picture(f"defaults-{name}")
     tap(f"(?i)^{how}$")
     time.sleep(3)
+
+
+def state(kind, says):
+    """What Octavo's list says under a kind of file."""
+    for _ in range(10):
+        texts = [node.get("text") for node in nodes() if node.get("text") and APP in node.get("package", "")]
+        now = texts[texts.index(kind) + 1] if kind in texts[:-1] else None
+        if now == says:
+            return
+        time.sleep(1)
+    expect(False, f"{kind} should say {says!r}, not {now!r}")
 
 
 def on_top():
@@ -36,7 +49,7 @@ def on_top():
 
 
 def clear():
-    tap("^Open the page$", inside=APP)
+    tap("^Open settings$", inside=APP)
     time.sleep(2)
     picture("defaults-app-page")
     if find("(?i)clear default", wait=4) is None:
@@ -55,7 +68,7 @@ def clear():
 adb("root")
 time.sleep(3)
 adb("wait-for-device")
-for app, apk in zip([APP, "io.github.kreatzzz.other"], sys.argv[1:]):
+for app, apk in zip([APP, OTHER], sys.argv[1:]):
     adb("uninstall", app)
     adb("install", apk, check=True)
 shell("settings put secure immersive_mode_confirmations confirmed")
@@ -65,61 +78,97 @@ try:
         said = shell(f"cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.DEFAULT -d content://some.app/1 -t '{mime.replace('*', 'unheard-of')}'")
         expect(f"{APP}/.MainActivity" in said, f"Octavo is offered for {mime}")
 
+    # Another app opened a PDF before, as Drive has on most phones. Android then keeps "Always" to that app.
+    link = file_link("octavo.pdf")
+    shell(f"su 2000 am start -a android.intent.action.VIEW -t application/pdf -d {link} --grant-read-uri-permission")
+    answer("Other Reader", "just once", "used-before")
+    expect(on_top() == OTHER, "the other app opened a PDF once")
+    shell(f"am force-stop {OTHER}")
+
     view(file_link("notes.txt"))
     shell("input keyevent BACK")
     start()
-    see("open with Octavo straight away", inside=APP)
+    see("open in Octavo by default", inside=APP)
     picture("defaults-home")
-    tap("^Choose$", inside=APP)
+    tap("^Set up$", inside=APP)
     see("^Open files with Octavo$", inside=APP)
-    see("^Not chosen: pdf$", inside=APP)
+    state("PDF", "Android asks each time")
     picture("defaults-list")
 
     tap("^PDF$", inside=APP)
-    see("Pick Octavo, then", inside=APP)
+    see("^Open PDF files with Octavo$", inside=APP)
     picture("defaults-before")
-    tap("^Go on$", inside=APP)
-    answer("Octavo", "just once")
-    see("That was for once", inside=APP)
-    print("ok   once isn't taken for always", flush=True)
-    tap("^Ask again$", inside=APP)
-    answer("Octavo", "always")
-    see("^Octavo opens pdf files now$", inside=APP)
+    tap("^Continue$", inside=APP)
+    see("^Open with Other Reader$", wait=20)
+    see("(?i)^use a different app$")
+    see("No “Always” there", inside=APP)
+    picture("defaults-first-question")
+    tap("^Octavo$", inside="android")
+    see("^Open with Octavo$", wait=20)
+    see("(?i)^always$")
+    see("Last step: tap “Always”", inside=APP)
+    picture("defaults-second-question")
+    print("ok   one tap on Octavo opens without 'Always', and the second question follows by itself", flush=True)
+    tap("(?i)^always$")
+    see("^Octavo now opens PDF files$", inside=APP)
     picture("defaults-done")
     tap("^Done$", inside=APP)
-    see("^Octavo: pdf$", inside=APP)
+    state("PDF", "Opens in Octavo")
     names = [entry["name"] for entry in json.loads(shell(f"cat {DATA}/files/library.json"))]
     expect(names == ["notes.txt"], f"the sample isn't in the list: {names}")
 
+    # Nobody was used before, so "Always" is there at once.
     tap("^Word$", inside=APP)
-    tap("^Go on$", inside=APP)
-    answer("Octavo", "always")
-    see("Word files also come as doc", inside=APP)
+    tap("^Continue$", inside=APP)
+    answer("Octavo", "always", "never-used")
+    see("Word files can also end in .doc", inside=APP)
     picture("defaults-half")
     tap("^Not now$", inside=APP)
-    see(r"^Octavo: docx\. Not chosen: doc$", inside=APP)
+    state("Word", "Opens in Octavo: docx. Android asks each time: doc")
     print("ok   Word isn't done while doc is still open", flush=True)
+
+    # Once isn't always.
+    tap("^Zip files$", inside=APP)
+    tap("^Continue$", inside=APP)
+    answer("Octavo", "just once", "once")
+    answer("Octavo", "just once", "once-more")
+    see("^Not set yet$", inside=APP)
+    picture("defaults-not-yet")
+    tap("^Try again$", inside=APP)
+    answer("Octavo", "always", "tried-again")
+    see("^Octavo now opens .zip files$", inside=APP)
+    tap("^Done$", inside=APP)
+    state("Zip files", "Opens in Octavo")
+
+    # Closing the question changes nothing.
+    tap("^E-books$", inside=APP)
+    tap("^Continue$", inside=APP)
+    see("(?i)^always$", wait=20)
+    shell("input keyevent BACK")
+    see("^Open files with Octavo$", inside=APP)
+    state("E-books", "Android asks each time")
 
     # Someone picks the other app instead.
     tap("^Text$", inside=APP)
-    tap("^Go on$", inside=APP)
-    answer("Other Reader", "always")
-    expect(on_top() == "io.github.kreatzzz.other", "the other app got the file")
+    tap("^Continue$", inside=APP)
+    answer("Other Reader", "always", "other-app")
+    expect(on_top() == OTHER, "the other app got the file")
     shell("input keyevent BACK")
     time.sleep(2)
     if on_top() != APP:
         shell(f"am start -n {APP}/.MainActivity")
-    see("^Other Reader: txt$", inside=APP)
+    state("Text", "Opens in Other Reader")
     picture("defaults-taken")
     tap("^Text$", inside=APP)
-    see("^Other Reader opens txt files$", inside=APP)
+    see("^.txt files open in Other Reader$", inside=APP)
     picture("defaults-taken-how")
     clear()
-    see("^Not chosen: txt$", inside=APP)
-    print("ok   the other app's choice can be cleared from here", flush=True)
+    see("^Open .txt files with Octavo$", inside=APP)
+    print("ok   the other app's choice can be cleared from here, and Octavo goes on with the question", flush=True)
+    tap("^Cancel$", inside=APP)
+    state("Text", "Android asks each time")
 
     # A real file, tapped in Android's own Files app.
-    link = file_link("octavo.pdf")
     shell("am start -a android.intent.action.VIEW -t vnd.android.document/directory -d content://com.android.externalstorage.documents/document/primary%3ADownload")
     time.sleep(4)
     picture("defaults-files-app")
@@ -136,9 +185,9 @@ try:
     tap("^Settings$", inside=APP)
     tap("^Open files with Octavo$", inside=APP)
     tap("^PDF$", inside=APP)
-    see("^Octavo opens pdf files$", inside=APP)
+    see("^PDF files open in Octavo$", inside=APP)
     clear()
-    see("^Not chosen: pdf$", inside=APP)
+    state("PDF", "Android asks each time")
     print("ok   Octavo can be let go of again", flush=True)
     print("All good")
 finally:

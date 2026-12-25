@@ -22,12 +22,12 @@ export function readContainer(bytes: Uint8Array): Container {
 
 export function docText(file: Container): string[] {
   const main = stream(file, "WordDocument");
-  if (!main) throw new OpenError("damaged", "This doesn't contain a Word document.");
+  if (!main) throw new OpenError("damaged", "This isn't a Word file, although its name says so.");
   const view = viewOf(main);
   const flags = view.getUint16(10, true);
   if (flags & 0x100) throw new OpenError("password", "This document is locked with a password.");
   const table = stream(file, flags & 0x200 ? "1Table" : "0Table");
-  if (!table) throw new OpenError("unsupported", "This document is from before Word 97.");
+  if (!table) throw new OpenError("unsupported", "This Word file is from before 1997. Octavo can't open those.");
   // The piece table says where each stretch of text is stored, and whether it uses one or two bytes per letter.
   const at = view.getUint32(0x01a2, true);
   const end = at + view.getUint32(0x01a6, true);
@@ -58,7 +58,7 @@ export function docText(file: Container): string[] {
 
 export function pptText(file: Container): string[][] {
   const bytes = stream(file, "PowerPoint Document");
-  if (!bytes) throw new OpenError("damaged", "This doesn't contain a presentation.");
+  if (!bytes) throw new OpenError("damaged", "This isn't a PowerPoint file, although its name says so.");
   const user = stream(file, "Current User");
   if (user && user.length > 16 && viewOf(user).getUint32(12, true) === 0xf3d1c4df) throw new OpenError("password", "This presentation is locked with a password.");
   const view = viewOf(bytes);

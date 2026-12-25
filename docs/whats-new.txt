@@ -1,1 +1,1 @@
-Files grow out of their covers and go back when you swipe, waiting is calmer, and you can make Octavo the app that opens your files.
+Fixes saving a PDF more than once, brings back unsaved changes, and makes it easier to open files with Octavo by default.

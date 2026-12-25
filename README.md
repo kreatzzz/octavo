@@ -48,7 +48,7 @@ Files are treated as hostile. Macros and scripts in documents never run. Office 
 
 ## What the Android app does online
 
-Once a day, when its home page is showing, Octavo reads [one small file](https://github.com/kreatzzz/octavo/blob/updates/android.json) at GitHub that names the newest version. If you tap Update, it downloads that version from this repository's releases. It sends no identifiers, no phone model and nothing about your files. As with any download, GitHub can see the address your request comes from. The switch is in Settings, under Look for updates.
+Once a day, when its home page is showing, Octavo reads [one small file](https://github.com/kreatzzz/octavo/blob/updates/android.json) at GitHub that names the newest version. If you tap Update, it downloads that version from this repository's releases. It sends no identifiers, no phone model and nothing about your files. As with any download, GitHub can see the address your request comes from. The switch is in Settings, under Check for updates automatically.
 
 An update is installed only if its size and checksum are right, it is newer, and it is signed with the same key as the app you have. Android asks you before it installs.
 
@@ -62,7 +62,7 @@ You need [Bun](https://bun.sh) for the shared viewers, then Android Studio or Xc
 
 ```sh
 cd renderers && bun install && bun run build     # first, for both apps
-cd ../android && ./gradlew assembleDebug         # Android, needs Java 21
+cd ../android && ./gradlew assembleGithubDebug         # Android, needs Java 21
 open ../ios/Octavo.xcodeproj                     # iPhone and iPad, on a Mac
 ```
 

@@ -8,12 +8,12 @@ import { OpenError, type Opener, PAGE_WIDTH, el, setPinchZoom } from "../view";
 
 export const open: Opener = async ({ bytes }, root) => {
   const zip = new Zip(bytes);
-  if (!zip.has("ppt/presentation.xml")) throw new OpenError("damaged", "This doesn't contain a presentation.");
+  if (!zip.has("ppt/presentation.xml")) throw new OpenError("damaged", "This isn't a PowerPoint file, although its name says so.");
   const notes: string[] = [];
   if (zip.has("ppt/vbaProject.bin")) notes.push("This presentation contains macros. Octavo never runs them.");
   if ([...zip.entries.keys()].some((name) => /^ppt\/media\/.*\.(emf|wmf)$/i.test(name))) notes.push("Pictures in Windows’ older drawing formats may be missing.");
   const titles = slideTitles(zip);
-  if (titles.some((slide) => slide.animated)) notes.push("Animations are not played. Each slide shows its final state.");
+  if (titles.some((slide) => slide.animated)) notes.push("Animations aren't played. Slides show how they end.");
 
   const box = el("div");
   root.append(el("div", { className: "slides" }, box));

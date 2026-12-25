@@ -101,7 +101,7 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
             (view.parent as? ViewGroup)?.removeView(view)
             view.destroy()
             web = null
-            failure = Failure.TooBig to "This file needs more memory than there is."
+            failure = Failure.TooBig to "This file is too big for this phone's memory."
             return true
         }
 

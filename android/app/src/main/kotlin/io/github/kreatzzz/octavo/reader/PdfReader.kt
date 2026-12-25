@@ -152,8 +152,8 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
                 val printable = opened.hasPermission(Document.PERMISSION_PRINT)
                 val about = buildList {
                     extraNote?.let(::add)
-                    if (pdf?.hasXFAForm() == true) add("This form was made for Adobe software only. Some of it may be missing here.")
-                    if (pdf?.wasRepaired() == true) add("This file was damaged and has been repaired for reading. The original is unchanged.")
+                    if (pdf?.hasXFAForm() == true) add("This form only works fully in Adobe Acrobat. Parts of it may be missing here.")
+                    if (pdf?.wasRepaired() == true) add("This file is damaged. Octavo repaired it to show it, and didn't change the original.")
                     if ((pdf?.countSignatures() ?: 0) > 0) add("This file has a digital signature. Octavo doesn't check signatures. Changes are added after the signed part.")
                     if (locked) add("This file is locked with a password.")
                 }
@@ -218,7 +218,7 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
     internal suspend fun changed(relayout: Boolean = false) {
         if (relayout) measure()
         version++
-        dirty = withContext(engine) { pdf?.hasUnsavedChanges() == true && pdf!!.undoRedoPosition() > 0 }
+        dirty = withContext(engine) { (pdf?.undoRedoPosition() ?: 0) > 0 }
         edit.refresh()
     }
 
@@ -388,15 +388,18 @@ class PdfReader(internal val home: File, doc: OpenDoc, private val settings: Set
 
     override suspend fun save(to: File) = withContext(engine) {
         val pdf = pdf
-        if (pdf == null || !dirty) return@withContext super.save(to)
-        doc.file!!.copyTo(to, overwrite = true)
-        // Changes go after the original bytes, which stay exactly as they were.
-        if (pdf.canBeSavedIncrementally()) pdf.save(to.path, "incremental") else pdf.save(to.path, "encrypt=keep")
+        if (pdf == null || pdf.undoRedoPosition() == 0) super.save(to) else writeChanged(pdf, doc.file!!, password, to)
+    }
+
+    /** The same document without a password on it, which the print system couldn't open. */
+    internal suspend fun printable(to: File) = withContext(engine) {
+        pdf?.let { writeForPrint(it, doc.file!!, password, to) } ?: run { doc.file!!.copyTo(to, overwrite = true) }
+        Unit
     }
 
     override suspend fun print(activity: Activity) {
         val copy = File(activity.cacheDir, "print.pdf")
-        withContext(engine) { pdf?.save(copy.path, "decrypt") ?: doc.file!!.copyTo(copy, overwrite = true) }
+        printable(copy)
         activity.getSystemService(PrintManager::class.java).print(doc.name, FilePrintAdapter(copy, doc.name, sizes.size), null)
     }
 

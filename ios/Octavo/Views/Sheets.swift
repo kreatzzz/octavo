@@ -16,8 +16,10 @@ struct SettingsSheet: View {
                 }
                 NavigationLink("Open files with Octavo") { DefaultsHelp() }
                 Section {
-                    NavigationLink("Code from others") {
-                        ScrollView { Text(licences).font(.footnote).textSelection(.enabled).padding() }.navigationTitle("Code from others")
+                    Link("Privacy", destination: URL(string: "https://github.com/kreatzzz/octavo/blob/main/docs/privacy.md")!)
+                    Link("Source code", destination: URL(string: "https://github.com/kreatzzz/octavo")!)
+                    NavigationLink("Open source licences") {
+                        ScrollView { Text(licences).font(.footnote).textSelection(.enabled).padding() }.navigationTitle("Open source licences")
                     }
                 } footer: { Text("Octavo \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""). Free and open source, AGPL 3.0 or later.") }
             }
@@ -42,7 +44,7 @@ private struct DefaultsHelp: View {
                     "In the Files app, touch and hold a file of the kind you want, such as a PDF.",
                     "Tap Get Info.",
                     "Tap the menu next to Always Open With, then choose Octavo.",
-                    "Tap Always Open. Only Open This File covers just that one.",
+                    "Tap Always Open. (Only Open This File counts for that one file.)",
                 ].enumerated()), id: \.offset) { i, step in
                     HStack(alignment: .firstTextBaseline, spacing: 14) {
                         Text("\(i + 1)").foregroundStyle(.secondary).monospacedDigit()
@@ -50,7 +52,7 @@ private struct DefaultsHelp: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-            } footer: { Text("Each type is chosen on its own: docx and doc are two. It applies to files opened in the Files app. To go back, choose another app in the same place.") }
+            } footer: { Text("Only you can choose this: iOS doesn’t let an app do it. Repeat it for each type of file; .docx and .doc count as two. It works for files you open in the Files app. To undo it, choose another app in the same place.") }
         }
         .navigationTitle("Open files with Octavo")
         .navigationBarTitleDisplayMode(.inline)
@@ -95,15 +97,15 @@ struct DetailsSheet: View {
                 Section {
                     LabeledContent("Name", value: reader.doc.name)
                     if let title = reader.title { LabeledContent("Title", value: title) }
-                    LabeledContent("Kind", value: Formats.shared.name(of: reader.doc.kind))
+                    LabeledContent("Type", value: Formats.shared.name(of: reader.doc.kind))
                     LabeledContent("Size", value: reader.doc.size.formatted(.byteCount(style: .file)))
-                    if let place = reader.place, !place.label.isEmpty { LabeledContent("Place", value: place.label) }
+                    if let place = reader.place, !place.label.isEmpty { LabeledContent("You are at", value: place.label) }
                 } footer: { Text(reader.notes.joined(separator: "\n\n")) }
                 Section {
                     action("Save a copy") { app.saveCopy(reader) }
                     action("Share") { app.share(reader) }
                     if reader.doc.kind != "text" { action("View as text") { app.view(reader.doc, as: "text") } }
-                    action("View bytes") { app.view(reader.doc, as: "bytes") }
+                    action("View raw data") { app.view(reader.doc, as: "bytes") }
                 }
             }
             .navigationTitle("Details")
@@ -145,17 +147,17 @@ struct PagesSheet: View {
                 }
                 .padding(20)
             }
-            .navigationTitle(picking && !picked.isEmpty ? "\(picked.count) picked" : "Pages")
+            .navigationTitle(picking && !picked.isEmpty ? "\(picked.count) selected" : "Pages")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if reader.can.edit { ToolbarItem(placement: .topBarLeading) { Button(picking ? "Stop picking" : "Pick") { picking.toggle(); picked = [] } } }
+                if reader.can.edit { ToolbarItem(placement: .topBarLeading) { Button(picking ? "Cancel" : "Select") { picking.toggle(); picked = [] } } }
                 ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } }
                 if picking {
                     ToolbarItemGroup(placement: .bottomBar) {
                         let one = picked.count == 1 ? picked.first : nil
                         Button("Move earlier", systemImage: "arrow.up") { if let one { reader.move(one, to: one - 1); picked = [one - 1] } }.disabled(one == nil || one == 0)
                         Button("Move later", systemImage: "arrow.down") { if let one { reader.move(one, to: one + 1); picked = [one + 1] } }.disabled(one == nil || one == count - 1)
-                        Button("Turn right", systemImage: "rotate.right") { reader.rotate(picked) }.disabled(picked.isEmpty)
+                        Button("Rotate right", systemImage: "rotate.right") { reader.rotate(picked) }.disabled(picked.isEmpty)
                         Button("Delete", systemImage: "trash", role: .destructive) { reader.delete(picked); picked = [] }.disabled(picked.isEmpty || picked.count >= count)
                     }
                 }
@@ -190,7 +192,7 @@ struct PdfTools: ToolbarContent {
         ToolbarItemGroup(placement: .bottomBar) {
             if reader.chosen != nil {
                 button("Delete", "trash", false) { reader.deleteChosen() }
-                button("Leave it", "xmark", false) { reader.chosen = nil }
+                button("Deselect", "xmark", false) { reader.chosen = nil }
             } else {
                 button("Highlight", "highlighter", reader.tool == .highlight) { toggle(.highlight) }
                 button("Draw", "pencil.tip", reader.tool == .draw) { toggle(.draw) }
@@ -222,8 +224,8 @@ struct PdfOptions: View {
             switch reader.tool {
             case .highlight: swatches(markers, $reader.marker)
             case .draw: swatches(inks, $reader.ink)
-            case .note: hint("Tap where the note should go")
-            case .sign: HStack { Text("Tap where to sign"); Button("Draw again") { reader.signing = true }.tint(.accentColor) }.font(.subheadline).padding(.horizontal, 18).frame(minHeight: 44).glassEffect(in: .capsule).glassEffectID("options", in: glass)
+            case .note: hint("Tap the page to add a note")
+            case .sign: HStack { Text("Tap the page to sign"); Button("Draw again") { reader.signing = true }.tint(.accentColor) }.font(.subheadline).padding(.horizontal, 18).frame(minHeight: 44).glassEffect(in: .capsule).glassEffectID("options", in: glass)
             case nil: Color.clear.frame(height: 0)
             }
         }
@@ -301,7 +303,7 @@ struct SignatureSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .topBarTrailing) { Button("Clear") { lines = [] }.disabled(lines.isEmpty) }
-                ToolbarItem(placement: .confirmationAction) { Button("Use it", systemImage: "checkmark") { PdfReader.keepSignature(lines); done(); dismiss() }.disabled(lines.isEmpty) }
+                ToolbarItem(placement: .confirmationAction) { Button("Use signature", systemImage: "checkmark") { PdfReader.keepSignature(lines); done(); dismiss() }.disabled(lines.isEmpty) }
             }
         }
         .presentationDetents([.medium])

@@ -117,8 +117,8 @@ final class WebReader: Reader {
     }
 
     fileprivate func crashed() {
-        failure = Failure(kind: .tooBig, text: "This file needs more memory than there is.")
-        saving?.resume(throwing: Problem("The document stopped."))
+        failure = Failure(kind: .tooBig, text: "This file is too big for this device’s memory.")
+        saving?.resume(throwing: Problem("Something went wrong while showing this file. Close it and open it again."))
         saving = nil
         printable?.resume()
         printable = nil

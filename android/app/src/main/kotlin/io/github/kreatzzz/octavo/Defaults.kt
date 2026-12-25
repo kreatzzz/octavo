@@ -27,6 +27,8 @@ enum class FileType(val mime: String) {
     MP4("video/mp4"), MKV("video/x-matroska");
 
     val ending = name.lowercase()
+    /** In a sentence. */
+    val files get() = if (this == PDF) "PDF files" else ".$ending files"
 }
 
 /** Who opens a type of file now. Without a name nobody is chosen, and Android asks each time. */
@@ -40,8 +42,8 @@ class Defaults(private val context: Context) {
     val kinds = listOf(
         "PDF" to listOf(FileType.PDF), "Word" to listOf(FileType.DOCX, FileType.DOC), "Excel" to listOf(FileType.XLSX, FileType.XLS),
         "PowerPoint" to listOf(FileType.PPTX, FileType.PPT), "Pictures" to listOf(FileType.JPG, FileType.PNG, FileType.GIF, FileType.WEBP, FileType.HEIC),
-        "Text" to listOf(FileType.TXT), "E-books" to listOf(FileType.EPUB), "Archives" to listOf(FileType.ZIP),
-        "Sound" to listOf(FileType.MP3, FileType.M4A, FileType.WAV), "Video" to listOf(FileType.MP4, FileType.MKV),
+        "Text" to listOf(FileType.TXT), "E-books" to listOf(FileType.EPUB), "Zip files" to listOf(FileType.ZIP),
+        "Audio" to listOf(FileType.MP3, FileType.M4A, FileType.WAV), "Video" to listOf(FileType.MP4, FileType.MKV),
     )
     var openers by mutableStateOf<Map<FileType, Opener>>(emptyMap())
         private set
@@ -86,7 +88,8 @@ class Defaults(private val context: Context) {
     /** Android's page about an app, where what it opens can be cleared. */
     fun showSettings(app: String, from: Context) {
         val link = Uri.parse("package:$app")
-        val page = if (Build.VERSION.SDK_INT >= 31) Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS else Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+        // Xiaomi keeps the button on the app's main page.
+        val page = if (Build.VERSION.SDK_INT >= 31 && Build.MANUFACTURER.lowercase() != "xiaomi") Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS else Settings.ACTION_APPLICATION_DETAILS_SETTINGS
         try {
             from.startActivity(Intent(page, link))
         } catch (missing: ActivityNotFoundException) {

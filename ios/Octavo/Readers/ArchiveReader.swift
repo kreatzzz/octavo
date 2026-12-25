@@ -37,7 +37,7 @@ final class ArchiveReader: Reader {
                 can = Abilities(search: true)
                 ready = true
             } catch {
-                failure = Failure(kind: .damaged, text: "This archive is damaged, locked, or a kind Octavo can’t read.")
+                failure = Failure(kind: .damaged, text: "This archive can’t be opened. It is damaged, locked with a password, or of a kind Octavo doesn’t support.")
             }
         }
     }
@@ -184,7 +184,7 @@ nonisolated enum Unpacker {
         if head.starts(with: [0x1f, 0x8b]) { plain = try inflate(data.dropFirst(try gzipHeader(data)), .zlib) }
         else if head.starts(with: [0xfd, 0x37]) { plain = try inflate(data, .lzma) }
         else if head.starts(with: [0x42, 0x5a]) {
-            if data.count > 40 << 20 { throw Problem("This archive is too big to open here.") }
+            if data.count > 40 << 20 { throw Problem("This archive is too big to open on this device.") }
             plain = try BZip2.decompress(data: data)
         }
         let magic = plain.count > 262 ? String(decoding: plain[plain.startIndex + 257..<plain.startIndex + 262], as: UTF8.self) : ""
@@ -203,7 +203,7 @@ nonisolated enum Unpacker {
         }
         while let chunk = try filter.readData(ofLength: 1 << 16), !chunk.isEmpty {
             out.append(chunk)
-            if out.count > mostInMemory { throw Problem("This archive is too big to open here.") }
+            if out.count > mostInMemory { throw Problem("This archive is too big to open on this device.") }
         }
         return out
     }

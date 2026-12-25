@@ -222,7 +222,7 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
             if (reader.doc.file != null) add("Save a copy" to { app.saveCopy(reader) })
             add("Share" to { app.share(reader) })
             if (reader.doc.file != null && reader.doc.kind !in setOf("text", "photo", "video", "audio")) add("View as text" to { app.viewAs(reader.doc, "text") })
-            if (reader.doc.file != null) add("View bytes" to { app.viewAs(reader.doc, "bytes") })
+            if (reader.doc.file != null) add("View raw data" to { app.viewAs(reader.doc, "bytes") })
         })
         Open.Pages -> (reader as? PdfReader)?.let { PagesSheet(it) { open = null } }
         Open.Jump -> reader.place?.takeIf { it.count > 1 }?.let { JumpDialog(it.count, it.index, reader::goToIndex) { open = null } }
@@ -242,7 +242,7 @@ private fun Dock(reader: Reader, app: Octavo, wide: Boolean, editing: Boolean, o
             Tool(R.drawable.check, "Done") { if (reader.dirty) onOpen(Open.Save) else reader.changeEditing(false) }
             return@HorizontalFloatingToolbar
         }
-        if (reader.outline.isNotEmpty()) Tool(R.drawable.toc, if (wide) "Contents beside the page" else "Contents") { onOpen(Open.Contents) }
+        if (reader.outline.isNotEmpty()) Tool(R.drawable.toc, if (wide) "Show or hide contents" else "Contents") { onOpen(Open.Contents) }
         if (reader.can.search) Tool(R.drawable.search, "Search", onClick = onSearch)
         if (reader.can.edit) Tool(R.drawable.edit, "Edit") { reader.changeEditing(true) }
         Tool(R.drawable.share, "Share") { app.share(reader) }
@@ -260,7 +260,7 @@ private fun Dock(reader: Reader, app: Octavo, wide: Boolean, editing: Boolean, o
                     Tool(R.drawable.remove, "Smaller", enabled = settings.textSize > 0.7f) { settings.chooseTextSize(settings.textSize - 0.1f) }
                     Tool(R.drawable.add, "Larger", enabled = settings.textSize < 2.4f) { settings.chooseTextSize(settings.textSize + 0.1f) }
                 }
-                if (reader.can.darkPages) item(if (settings.darkPages) "Keep pages white" else "Dark pages in the dark") { settings.chooseDarkPages(!settings.darkPages) }
+                if (reader.can.darkPages && isDark(settings)) item(if (settings.darkPages) "White pages" else "Dark pages") { settings.chooseDarkPages(!settings.darkPages) }
                 if (reader.can.print) item("Print") { app.print(reader) }
                 if (reader.doc.file != null) item("Save a copy") { app.saveCopy(reader) }
                 item("Details") { onOpen(Open.Details) }
@@ -275,7 +275,7 @@ private fun PlaceLabel(reader: Reader, onJump: () -> Unit) {
     if (place.label.isEmpty() || !reader.ready || reader is MediaReader) return
     val colors = MaterialTheme.colorScheme
     Surface(shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 3.dp) {
-        val jumps = if (place.count > 1) Modifier.clickable(onClickLabel = "Go to another place", onClick = onJump) else Modifier
+        val jumps = if (place.count > 1) Modifier.clickable(onClickLabel = "Go to another page", onClick = onJump) else Modifier
         Text(place.label, jumps.widthIn(max = 160.dp).padding(horizontal = 16.dp, vertical = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
     }
 }
@@ -375,7 +375,7 @@ private fun CannotOpen(reader: Reader, failure: Pair<Failure, String>, app: Octa
             fun action(name: String, run: () -> Unit) = Text(name, Modifier.fillMaxWidth().clickable(onClick = run).padding(vertical = 13.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
             if (doc.file != null) {
                 action("View as text") { app.viewAs(doc, "text") }
-                action("View bytes") { app.viewAs(doc, "bytes") }
+                action("View raw data") { app.viewAs(doc, "bytes") }
             }
             action("Open in another app") { app.openElsewhere(reader) }
             action("Share") { app.share(reader) }
@@ -397,7 +397,7 @@ private fun SaveDialog(reader: Reader, app: Octavo, onClose: () -> Unit) {
                 }
                 choice("Save a copy", "The original stays as it was.") { app.saveCopy(reader) }
                 if (app.canReplace(reader)) choice("Replace the original", null) { app.replace(reader) }
-                choice("Leave without saving", null) { app.back() }
+                choice("Discard changes", null) { app.back() }
             }
         },
         confirmButton = {}, dismissButton = { TextButton(onClose) { Text("Keep editing") } },
@@ -412,7 +412,7 @@ private fun LinkDialog(link: String, onClose: () -> Unit) {
         confirmButton = { TextButton({ onClose(); 
             // Only an app for this link can open it, and the phone may have none.
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE)) }
-                .onFailure { Toast.makeText(context, "No app on this phone opens that link.", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(context, "No app on this phone can open that link.", Toast.LENGTH_SHORT).show() }
         }) { Text("Open") } },
         dismissButton = { TextButton(onClose) { Text("Cancel") } },
     )

@@ -33,7 +33,7 @@ export function follow(target: string, root: ParentNode, jump?: (name: string) =
   if (jump?.(name)) return;
   const place = name === "" || name.toLowerCase() === "top" ? root.querySelector("*") : placeCalled(name, root);
   if (place) place.scrollIntoView({ block: "start" });
-  else say("The place this link leads to isn’t in this file.");
+  else say("This link leads to a place that isn’t in this file.");
 }
 
 const placeCalled = (name: string, root: ParentNode) => {

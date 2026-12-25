@@ -82,7 +82,7 @@ final class Library {
         NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &trouble) { from in
             do { try FileManager.default.copyItem(at: from, to: temp) } catch { failure = error }
         }
-        if trouble != nil || failure != nil { throw Problem("\(name) can't be reached any more.") }
+        if trouble != nil || failure != nil { throw Problem("\(name) can’t be found any more. It may have been moved or deleted.") }
         defer { try? FileManager.default.removeItem(at: temp) }
         let size = (try FileManager.default.attributesOfItem(atPath: temp.path)[.size] as? NSNumber)?.int64Value ?? 0
         let handle = try FileHandle(forReadingFrom: temp)
@@ -115,6 +115,30 @@ final class Library {
 
     func copy(of entry: Entry) -> URL? {
         try? FileManager.default.contentsOfDirectory(at: docs.appending(path: entry.id), includingPropertiesForKeys: nil).first
+    }
+
+    /// Changes that nobody saved yet, in case iOS ends the app while it is out of sight. They become a file of their own.
+    private var aside: URL { home.appending(path: "unsaved") }
+
+    func putAside(_ doc: OpenDoc, _ edited: URL) throws {
+        dropAside(doc.id)
+        let folder = aside.appending(path: doc.id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = doc.name as NSString
+        let ending = name.pathExtension.isEmpty ? "" : ".\(name.pathExtension)"
+        try FileManager.default.copyItem(at: edited, to: folder.appending(path: name.deletingPathExtension + " (unsaved changes)" + ending))
+    }
+
+    func dropAside(_ id: String) { try? FileManager.default.removeItem(at: aside.appending(path: id)) }
+
+    /// Puts what was left behind into the list. Gives back the names.
+    func recover() async -> [String] {
+        var names: [String] = []
+        for folder in (try? FileManager.default.contentsOfDirectory(at: aside, includingPropertiesForKeys: nil)) ?? [] {
+            if let file = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first, let doc = try? await open(file) { names.append(doc.name) }
+            try? FileManager.default.removeItem(at: folder)
+        }
+        return names
     }
 
     func cover(of id: String) -> URL { home.appending(path: "covers/\(id).jpg") }

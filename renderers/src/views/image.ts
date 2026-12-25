@@ -7,7 +7,7 @@ export const open: Opener = async ({ bytes, ext }, root) => {
   image.classList.add("picture");
   root.append(image);
   setPinchZoom(true);
-  return { can: { search: false }, notes: ext === "psd" || ext === "psb" ? ["Shown as the finished picture, without its layers."] : [] };
+  return { can: { search: false }, notes: ext === "psd" || ext === "psb" ? ["Shown as one flat picture, without its layers."] : [] };
 };
 
 async function decode(bytes: Uint8Array, ext: string): Promise<HTMLElement> {
@@ -30,7 +30,7 @@ async function decode(bytes: Uint8Array, ext: string): Promise<HTMLElement> {
     const { default: UTIF } = await import("utif2");
     const buffer = bytes.slice().buffer;
     const pages = UTIF.decode(buffer).filter((page) => page.t256);
-    if (!pages.length) throw new OpenError("damaged", "This picture could not be read.");
+    if (!pages.length) throw new OpenError("damaged", "This picture couldn't be read.");
     const box = el("div");
     for (const page of pages.slice(0, 50)) {
       UTIF.decodeImage(buffer, page);

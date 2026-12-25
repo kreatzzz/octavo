@@ -15,11 +15,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,77 +27,117 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.kreatzzz.octavo.Defaults
 import io.github.kreatzzz.octavo.FileType
-import io.github.kreatzzz.octavo.Opener
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
-/** What opens each kind of file on this phone, and the way to change it. Android does the asking. */
+/** Where someone is in making Octavo open a type of file. */
+private sealed interface Stage {
+    val type: FileType
+    data class Before(override val type: FileType) : Stage
+    /** Android's question is up. `again` when it is the second one. */
+    data class Asking(override val type: FileType, val again: Boolean) : Stage
+    data class Done(override val type: FileType) : Stage
+    data class NotYet(override val type: FileType) : Stage
+    /** Another app has it, or Octavo does and may be let go. */
+    data class Taken(override val type: FileType) : Stage
+}
+
+/**
+ * What opens each kind of file on this phone, and the way to change it. Android does the asking.
+ *
+ * When another app opened such a file last, Android puts that app on top with "Just once" and "Always", and lists the others below
+ * it, where a tap opens them at once without offering "Always". That tap makes Octavo the app used last. So Octavo asks a second
+ * time by itself, and then it is the one on top.
+ */
 @Composable
-fun DefaultsSheet(defaults: Defaults, onClose: () -> Unit) = Sheet(onClose, tall = true) {
+fun DefaultsSheet(defaults: Defaults, onClose: () -> Unit) = Sheet(onClose) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var picked by remember { mutableStateOf<FileType?>(null) }
-    var visits by remember { mutableIntStateOf(0) }
+    val scroll = rememberScrollState()
+    var stage by remember { mutableStateOf<Stage?>(null) }
+    /** Its settings page is open. */
+    var clearing by remember { mutableStateOf<FileType?>(null) }
+
+    fun ask(type: FileType, again: Boolean = false) {
+        stage = Stage.Asking(type, again)
+        scope.launch { scroll.scrollTo(0); defaults.choose(type, context) }
+    }
     LifecycleResumeEffect(Unit) {
-        visits++
+        // Back without a file: another app was picked, or none.
+        if (stage is Stage.Asking && defaults.arrived == null) stage = null
+        val was = clearing.also { clearing = null }
+        scope.launch {
+            defaults.refresh()
+            if (was != null && defaults.openers[was]?.app == null) stage = Stage.Before(was)
+        }
         onPauseOrDispose {}
     }
-    LaunchedEffect(visits, defaults.arrived) { defaults.refresh() }
+    LaunchedEffect(Unit) {
+        snapshotFlow { defaults.arrived }.filterNotNull().collect { type ->
+            defaults.arrived = null
+            // What was answered is read back from Android.
+            defaults.refresh()
+            val now = stage
+            if (defaults.isOurs(defaults.openers[type])) stage = Stage.Done(type)
+            else if (now is Stage.Asking && !now.again) ask(type, again = true)
+            else stage = Stage.NotYet(type)
+        }
+    }
 
     /** The next type of the same kind that Octavo doesn't open yet. */
     fun next(types: List<FileType>) = types.firstOrNull { defaults.openers[it]?.app == null } ?: types.firstOrNull { !defaults.isOurs(defaults.openers[it]) }
+    fun start(type: FileType) { stage = if (defaults.openers[type]?.app == null) Stage.Before(type) else Stage.Taken(type) }
 
-    Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
-        Text("Open files with Octavo", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.verticalScroll(scroll).navigationBarsPadding().padding(bottom = 16.dp)) {
+        // Stays readable above Android's question, which covers the lower half.
+        val asking = stage as? Stage.Asking
+        Text(if (asking == null) "Open files with Octavo" else if (asking.again) "Last step: tap “Always”" else "Tap Octavo, then “Always”", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Android asks which app should open each type of file, and remembers it when you pick “Always”. Tap a kind to be asked now.",
+            if (asking == null) "Tap a kind of file to have it open in Octavo. Android will ask you to confirm."
+            else if (asking.again) "Octavo is at the top now."
+            else "No “Always” there? Just tap Octavo.",
             Modifier.padding(horizontal = 24.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
         if (defaults.openers.isNotEmpty()) for ((name, types) in defaults.kinds) {
             val done = types.all { defaults.isOurs(defaults.openers[it]) }
             Column(
-                Modifier.fillMaxWidth().clickable(onClickLabel = "Change what opens it") { defaults.arrived = null; picked = next(types) ?: types.first() }.padding(horizontal = 24.dp, vertical = 11.dp),
+                Modifier.fillMaxWidth().clickable(onClickLabel = "Change what opens it") { start(next(types) ?: types.first()) }.padding(horizontal = 24.dp, vertical = 11.dp),
                 Arrangement.spacedBy(2.dp),
             ) {
                 Text(name, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    types.groupBy { defaults.openers.getValue(it).name ?: "Not chosen" }.entries.joinToString(". ") { (who, which) -> "$who: ${which.joinToString(", ") { it.ending }}" },
-                    color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
-                )
+                val said = types.groupBy { defaults.openers.getValue(it).name }.entries.joinToString(". ") { (who, which) ->
+                    (if (who == null) "Android asks each time" else "Opens in $who") + if (types.size > 1) ": ${which.joinToString(", ") { it.ending }}" else ""
+                }
+                Text(said, color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Text("For any other type, Android asks the first time you open one.", Modifier.padding(horizontal = 24.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Text("For any other kind of file, Android asks the first time you open one.", Modifier.padding(horizontal = 24.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
 
-    fun ask(type: FileType) {
-        picked = null
-        defaults.arrived = null
-        scope.launch { defaults.choose(type, context) }
-    }
-    val arrived = defaults.arrived
-    val type = picked
-    if (arrived != null) {
-        val (kind, types) = defaults.kinds.first { arrived in it.second }
-        // The answer is read back from Android. "Just once" brings the sample here too.
-        if (defaults.openers.isNotEmpty()) if (defaults.isOurs(defaults.openers[arrived])) {
+    val close = { stage = null }
+    when (val now = stage) {
+        null, is Stage.Asking -> Unit
+        is Stage.Before -> Question(
+            "Open ${now.type.files} with Octavo",
+            "Android asks next.\n\n1. Tap Octavo.\n2. Tap “Always”.\n\nIf there is no “Always”, tapping Octavo is enough: Android then asks a second time, and there it is.",
+            "Continue", { ask(now.type) }, onClose = close,
+        )
+        is Stage.Done -> {
+            val (kind, types) = defaults.kinds.first { now.type in it.second }
             val more = next(types)
+            if (more == null) Question("Octavo now opens ${now.type.files}", "Tap one in any app and it opens here.", null, close, "Done", close)
+            else Question("Octavo now opens ${now.type.files}", "$kind files can also end in .${more.ending}. Android asks about those separately.", "Do .${more.ending} too", { start(more) }, "Not now", close)
+        }
+        is Stage.NotYet -> Question("Not set yet", "Android opened Octavo just this once. Try again, and tap “Always” when Android asks.", "Try again", { ask(now.type) }, onClose = close)
+        is Stage.Taken -> {
+            val opener = defaults.openers[now.type]
+            val name = opener?.name.orEmpty()
             Question(
-                "Octavo opens ${arrived.ending} files now", if (more == null) "They go straight to Octavo from any app." else "$kind files also come as ${more.ending}. Android asks about those separately.",
-                if (more == null) null else "Go on with ${more.ending}", { more?.let { if (defaults.openers[it]?.app == null) ask(it) else { defaults.arrived = null; picked = it } } }, if (more == null) "Done" else "Not now",
-            ) { defaults.arrived = null }
-        } else Question("That was for once", "Android will ask again for the next ${arrived.ending} file. To stop that, pick Octavo and then “Always”.", "Ask again", { ask(arrived) }) { defaults.arrived = null }
-    } else if (type != null) {
-        val opener = defaults.openers[type] ?: Opener(null)
-        when {
-            opener.app == null -> Question("${type.ending} files", "Android asks next. Pick Octavo, then “Always”.", "Go on", { ask(type) }) { picked = null }
-            else -> {
-                val ours = defaults.isOurs(opener)
-                Question(
-                    "${opener.name} opens ${type.ending} files",
-                    if (ours) "To change that, tap “Clear default preferences” on the page that opens next. Android then asks again, for every type Octavo opens."
-                    else "To change that, tap “Clear default preferences” on ${opener.name}’s page, which opens next. Then come back and tap here again.",
-                    "Open the page", { picked = null; defaults.showSettings(opener.app, context) },
-                ) { picked = null }
-            }
+                "${now.type.files.replaceFirstChar(Char::uppercase)} open in $name",
+                if (defaults.isOurs(opener)) "To stop that, tap “Clear default preferences” on the settings page that opens next. Some phones call it “Clear defaults”. It counts for every kind of file Octavo opens."
+                else "Only you can change that, in Android’s settings. On the page for $name that opens next, tap “Clear default preferences”. Some phones call it “Clear defaults”. Then come back here.",
+                "Open settings", { stage = null; opener?.app?.let { clearing = now.type.takeUnless { defaults.isOurs(opener) }; defaults.showSettings(it, context) } }, onClose = close,
+            )
         }
     }
 }
@@ -112,7 +152,7 @@ private fun Question(title: String, text: String, yes: String?, onYes: () -> Uni
 /** Said once on the home page. After that it lives in the settings. */
 @Composable
 fun DefaultsLine(onChoose: () -> Unit, onClose: () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text("Your files can open with Octavo straight away.", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-    TextButton(onChoose) { Text("Choose") }
+    Text("Want your files to open in Octavo by default?", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    TextButton(onChoose) { Text("Set up") }
     TextButton(onClose) { Text("Not now") }
 }

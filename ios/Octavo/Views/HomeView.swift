@@ -34,7 +34,7 @@ struct HomeView: View {
                     if latest > 0 {
                         columns(spacing: 16) { ForEach(shown.prefix(latest)) { recent($0) } }.padding(.top, 16)
                     }
-                    if narrowed, shown.isEmpty { Text("Nothing by that name here.").foregroundStyle(.secondary).padding(.vertical, 24) }
+                    if narrowed, shown.isEmpty { Text("No files found.").foregroundStyle(.secondary).padding(.vertical, 24) }
                     ForEach(sections(Array(shown.dropFirst(latest))), id: \.name) { part in
                         Text(part.name).font(.subheadline).foregroundStyle(.secondary).padding(.top, 24).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
                         columns(spacing: 0) { ForEach(part.entries) { line($0) } }
@@ -76,8 +76,8 @@ struct HomeView: View {
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Documents, sheets, slides, pictures, books, archives, film and music.").font(.title2)
-            Text("Files you open are listed here, with the place you stopped. Everything stays on this device. Octavo never goes online.").foregroundStyle(.secondary)
+            Text("Open almost any file: PDF, Word, Excel, PowerPoint, photos, books, zip files, music and video.").font(.title2)
+            Text("Files you open are listed here, and Octavo remembers where you stopped. They stay on this device. Octavo never goes online.").foregroundStyle(.secondary)
         }
         .padding(.vertical, 12)
     }
@@ -112,11 +112,11 @@ struct HomeView: View {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         let named = Dictionary(grouping: entries) { entry -> String in
-            if entry.kept { return "Kept" }
+            if entry.kept { return "Pinned" }
             let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: entry.opened), to: today).day ?? 0
             return days <= 0 ? "Today" : days == 1 ? "Yesterday" : days < 7 ? "This week" : days < 31 ? "This month" : "Earlier"
         }
-        return ["Kept", "Today", "Yesterday", "This week", "This month", "Earlier"].compactMap { name in named[name].map { (name, $0) } }
+        return ["Pinned", "Today", "Yesterday", "This week", "This month", "Earlier"].compactMap { name in named[name].map { (name, $0) } }
     }
 
     private func about(_ entry: Entry) -> String {
@@ -164,9 +164,9 @@ struct HomeView: View {
 
     @ViewBuilder
     private func menu(_ entry: Entry) -> some View {
-        Button(entry.kept ? "Don’t keep" : "Keep") { withAnimation(motion) { library.setKept(entry.id, !entry.kept) } }
+        Button(entry.kept ? "Unpin" : "Pin to top") { withAnimation(motion) { library.setKept(entry.id, !entry.kept) } }
         Button("Share") { app.share(entry) }
-        Button("Remove from this list", role: .destructive) { withAnimation(motion) { library.remove(entry) } }
+        Button("Remove from list", role: .destructive) { withAnimation(motion) { library.remove(entry) } }
     }
 }
 

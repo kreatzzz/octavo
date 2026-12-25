@@ -77,7 +77,7 @@ final class AppModel {
             return
         }
         library.save()
-        gone.forEach { $0.rest() }
+        gone.forEach { $0.rest(); library.dropAside($0.doc.id) }
         Task {
             // It keeps its looks until it is off the screen.
             try? await Task.sleep(for: .seconds(1))
@@ -105,6 +105,25 @@ final class AppModel {
     func leave(_ reader: Reader) {
         reader.dirty = false
         path.removeAll { $0 == reader }
+    }
+
+    /// iOS can end the app at any time once it is out of sight.
+    func hidden() {
+        library.save()
+        let changed = path.filter(\.dirty)
+        if changed.isEmpty { return }
+        let time = UIApplication.shared.beginBackgroundTask()
+        Task {
+            for reader in changed {
+                if let edited = try? await reader.current(), path.contains(reader), reader.dirty { try? library.putAside(reader.doc, edited) }
+            }
+            UIApplication.shared.endBackgroundTask(time)
+        }
+    }
+
+    func recover() async {
+        let names = await library.recover()
+        if !names.isEmpty { message = "Octavo was closed before you saved. Your changes are in the list as \(names.map { "“\($0)”" }.formatted())." }
     }
 
     // The system's own screens
@@ -188,6 +207,7 @@ final class AppModel {
                 doc.fraction = place.fraction
             }
             reader.dirty = false
+            library.dropAside(reader.doc.id)
             if let at = path.firstIndex(of: reader) { path[at] = Reader.make(doc, self) }
         }
     }

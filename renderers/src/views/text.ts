@@ -22,13 +22,13 @@ export const open: Opener = async ({ bytes, name, ext }, root) => {
   const shown = bytes.length > LIMIT ? bytes.subarray(0, LIMIT) : bytes;
   if (shown !== bytes) notes.push("Only the first 30 MB are shown.");
   const { text: decoded, encoding } = decodeText(shown);
-  if (encoding !== "utf-8") notes.push(`Read as ${encoding}.`);
+  if (encoding !== "utf-8") notes.push(`Text encoding: ${encoding}.`);
   let text = decoded.replace(/\r\n?/g, "\n");
   if (["json", "geojson", "webmanifest", "ipynb"].includes(ext) && text.length < 4_000_000 && text.split("\n", 4).length < 4) {
     // Minified JSON is unreadable on one line. Lay it out for reading; the file itself doesn't change.
     try {
       text = JSON.stringify(JSON.parse(text), null, 2);
-      notes.push("Laid out with line breaks for reading.");
+      notes.push("Line breaks were added to make this easier to read. The file is unchanged.");
     } catch {
       // Show it as it is.
     }

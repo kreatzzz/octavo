@@ -51,7 +51,7 @@ export class Workbook {
     const root = [...relations(this.zip, "").values()].find((rel) => rel.type.endsWith("/officeDocument"));
     this.workbookPart = root?.target ?? "xl/workbook.xml";
     const book = this.zip.xml(this.workbookPart);
-    if (!book) throw new OpenError("damaged", "This doesn't contain a workbook.");
+    if (!book) throw new OpenError("damaged", "This isn't an Excel file, although its name says so.");
     this.date1904 = /^(1|true)$/.test(attr(child(book, "workbookPr"), "date1904") ?? "");
     const rels = relations(this.zip, this.workbookPart);
     const partOf = (type: string) => [...rels.values()].find((rel) => rel.type.endsWith(type))?.target ?? "";

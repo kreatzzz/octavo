@@ -98,7 +98,7 @@ struct ReaderView: View {
         }
         .alert("Open this link?", isPresented: Binding { reader.link != nil } set: { if !$0 { reader.link = nil } }, presenting: reader.link) { link in
             Button("Open") {
-                openURL(link) { opened in if !opened { reader.message = "No app here opens that link." } }
+                openURL(link) { opened in if !opened { reader.message = "No app on this device can open that link." } }
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text($0.absoluteString) }
@@ -106,7 +106,7 @@ struct ReaderView: View {
         .confirmationDialog("Save your changes?", isPresented: $saving, titleVisibility: .visible) {
             Button("Save a copy") { app.saveCopy(reader) }
             if reader.canReplace { Button("Replace the original") { app.replaceOriginal(reader) } }
-            Button("Leave without saving", role: .destructive) { app.leave(reader) }
+            Button("Discard changes", role: .destructive) { app.leave(reader) }
             Button("Keep editing", role: .cancel) {}
         }
     }
@@ -154,7 +154,7 @@ struct ReaderView: View {
                     Text(place.label).font(.subheadline).monospacedDigit().lineLimit(1)
                 }
                 .tint(.primary)
-                .accessibilityHint(place.count > 1 ? "Goes to another place" : "")
+                .accessibilityHint(place.count > 1 ? "Goes to another page" : "")
             }
         }
     }
@@ -298,7 +298,7 @@ private struct CannotOpen: View {
                     Button("Open") { reader.unlock(password) }.buttonStyle(.glassProminent).disabled(password.isEmpty)
                 } else {
                     Button("View as text") { app.view(reader.doc, as: "text") }
-                    Button("View bytes") { app.view(reader.doc, as: "bytes") }
+                    Button("View raw data") { app.view(reader.doc, as: "bytes") }
                     Button("Share") { app.share(reader) }
                 }
             }

@@ -79,7 +79,7 @@ class PhotoReader(doc: OpenDoc) : Reader(doc) {
         } catch (error: Exception) {
             failure = Failure.Damaged to "This picture is damaged, or uses a format this phone can't read."
         } catch (error: OutOfMemoryError) {
-            failure = Failure.TooBig to "This picture needs more memory than there is."
+            failure = Failure.TooBig to "This picture is too big for this phone's memory."
         }
     }
 

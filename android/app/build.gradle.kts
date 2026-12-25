@@ -15,8 +15,8 @@ android {
         minSdk = 28
         targetSdk = 37
         // The update tests build an older and a newer Octavo from the same code.
-        versionCode = providers.gradleProperty("octavo.code").orNull?.toInt() ?: 4
-        versionName = providers.gradleProperty("octavo.version").orNull ?: "0.1.3"
+        versionCode = providers.gradleProperty("octavo.code").orNull?.toInt() ?: 5
+        versionName = providers.gradleProperty("octavo.version").orNull ?: "0.1.4"
         // Where updates are looked for. Only the tests point this at the computer they run on.
         val testUpdates = providers.gradleProperty("octavo.updates").orNull
         buildConfigField("String", "UPDATE_LIST", "\"${testUpdates?.plus("/android.json") ?: "https://raw.githubusercontent.com/kreatzzz/octavo/updates/android.json"}\"")
@@ -51,13 +51,23 @@ android {
         }
     }
 
+    // The same app twice. "github" looks for its own updates. "store" is for Google Play and other stores, and can't go online.
+    flavorDimensions += "from"
+    productFlavors {
+        create("github") { dimension = "from"; isDefault = true }
+        create("store") { dimension = "from" }
+    }
+
     // MuPDF is large, so releases come per processor, with one file for all of them as well.
     splits.abi {
-        isEnable = gradle.startParameter.taskNames.any { "Release" in it }
+        isEnable = gradle.startParameter.taskNames.any { it.startsWith("assemble") && "Release" in it }
         reset()
         include("arm64-v8a", "x86_64")
         isUniversalApk = true
     }
+
+    // A list only Google can read has no place in an open app.
+    dependenciesInfo { includeInApk = false; includeInBundle = false }
 
     buildFeatures { compose = true; buildConfig = true }
     // The shared renderers are built by Bun into renderers/dist.

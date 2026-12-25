@@ -78,8 +78,9 @@ def start(fresh=False):
     time.sleep(2)
 
 
-def file_link(name):
-    adb("push", f"fixtures/out/{name}", "/sdcard/Download/", check=True)
+def file_link(name, push=True):
+    if push:
+        adb("push", f"fixtures/out/{name}", "/sdcard/Download/", check=True)
     shell(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{name}")
     for _ in range(20):
         time.sleep(1)

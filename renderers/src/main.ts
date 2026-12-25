@@ -50,7 +50,7 @@ async function open() {
   document.documentElement.style.setProperty("--text-size", String(request.options?.textSize ?? 1));
   try {
     const response = await fetch(request.url);
-    if (!response.ok) throw new OpenError("damaged", "The file could not be read.");
+    if (!response.ok) throw new OpenError("damaged", "This file couldn't be read.");
     let bytes: Uint8Array = new Uint8Array(await response.arrayBuffer());
     if (!bytes.length) throw new OpenError("empty", "This file is empty.");
     const locked = ["word", "sheet", "slides"].includes(request.kind) && isLockedOffice(bytes);

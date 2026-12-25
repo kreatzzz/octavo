@@ -64,10 +64,10 @@ class ArchiveReader(private val context: Context, doc: OpenDoc, private val form
             }
             can = Abilities(search = true)
             place = Place(if (files.size == 1) "1 file" else "${files.size} files", 0f)
-            if (files.isEmpty()) failure = Failure.Empty to "There is nothing inside this archive." else ready = true
+            if (files.isEmpty()) failure = Failure.Empty to "This archive is empty." else ready = true
         } catch (error: Throwable) {
             if (error !is Exception && error !is OutOfMemoryError) throw error
-            failure = Failure.Damaged to "This archive is damaged, locked, or a kind Octavo can't read."
+            failure = Failure.Damaged to "This archive can't be opened. It is damaged, locked with a password, or of a kind Octavo doesn't support."
         }
     }
 
@@ -202,7 +202,7 @@ class ArchiveReader(private val context: Context, doc: OpenDoc, private val form
                     Modifier.clickable(enabled = !busy) { problem = null; scope.launch { openInside(file) } }.padding(horizontal = 24.dp, vertical = 12.dp),
                 )
             }
-            if (here.isEmpty() && folders.isEmpty() && ready) item { Column(Modifier.padding(24.dp)) { Text("No file by that name.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            if (here.isEmpty() && folders.isEmpty() && ready) item { Column(Modifier.padding(24.dp)) { Text("No files found.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
         }
     }
 

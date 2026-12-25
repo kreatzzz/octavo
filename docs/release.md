@@ -2,19 +2,18 @@ A first test version. It opens most everyday files, but it is young: keep your o
 
 It has been tested on an Android emulator and iPhone and iPad simulators, not on real phones yet.
 
-**If you have 0.1.0 or 0.1.1 on Android:** install this version by hand once, over the old one. Don't uninstall the old one first, or your list of files is lost. After this, Octavo updates itself.
+**New in 0.1.4**
 
-**New in 0.1.3**
-
-- Octavo moves like the rest of your phone. A file grows out of its cover and shrinks back into it, and the back gesture pulls it along with your finger. Android and iPhone each keep their own style.
-- Waiting is calmer: nothing flashes when a file opens quickly, the first page from last time shows while a slow one loads, and the dark theme no longer flashes white.
-- Let your files open with Octavo. On Android, "Open files with Octavo" in Settings shows what opens each kind of file and has Android ask for the ones you choose. On iPhone and iPad, Settings has the steps for the Files app.
-- On iPhone, swiping away a document with unsaved changes no longer loses them. Octavo brings it back and asks.
+- **Saving a PDF twice no longer loses changes.** After sharing, printing or saving a changed PDF, the next save could write a damaged file without the earlier changes. That is fixed, and tested with changes, undo and saves in any order.
+- **Unsaved changes survive.** If your phone closes Octavo in the background, your changes come back as a file of their own in the list. On Android and iPhone.
+- **Opening files with Octavo by default is easier.** Android hides "Always" when another app, such as Drive, opened that kind of file last. Octavo now takes you through both steps.
+- **Clearer words.** "Dark pages in the dark" is now "Dark pages", and every other option and message was read again and rewritten where it wasn't clear.
+- **Long Word documents** open faster and are split into pages to the end.
 
 **Android 9 or later**
 
 - `octavo.apk` is the one for almost every phone and tablet.
-- `octavo-universal.apk` also runs on emulators and Chromebooks with Intel or AMD chips, and is larger.
+- `octavo-universal.apk` runs on everything else: older 32-bit phones, and Chromebooks and emulators with Intel or AMD chips. It is larger. If Android says `octavo.apk` isn't compatible with your phone, take this one.
 
 Open the file on your phone and allow the install. Android will say the app comes from an unknown source, because it isn't from a store.
 

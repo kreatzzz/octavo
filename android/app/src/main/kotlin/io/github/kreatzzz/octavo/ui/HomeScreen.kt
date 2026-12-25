@@ -155,7 +155,7 @@ fun HomeScreen(library: Library, all: List<Entry>, home: Home, settings: Setting
                 if (present.size > 1) across("groups") { Groups(library.formats.groups.filter { it in present }, chosen) { home.group = it } }
                 items(latest, { it.id }) { Latest(it, library, onOpen, onShare, moving()) }
                 val rest = shown - latest.toSet()
-                if (narrowed && rest.isEmpty()) across("none") { Text("Nothing by that name here.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (narrowed && rest.isEmpty()) across("none") { Text("No files found.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 for ((name, entries) in sections(rest)) {
                     across(name) { Section(name) }
                     items(entries, { it.id }) { Line(it, library, onOpen, onShare, moving()) }
@@ -176,7 +176,7 @@ private fun LazyGridItemScope.moving(): Modifier = with(MaterialTheme.motionSche
 private fun sections(entries: List<Entry>): Map<String, List<Entry>> {
     val today = LocalDate.now()
     val (kept, recent) = entries.partition { it.kept }
-    return (if (kept.isEmpty()) emptyMap() else mapOf("Kept" to kept)) + recent.groupBy {
+    return (if (kept.isEmpty()) emptyMap() else mapOf("Pinned" to kept)) + recent.groupBy {
         val days = ChronoUnit.DAYS.between(Instant.ofEpochMilli(it.opened).atZone(ZoneId.systemDefault()).toLocalDate(), today)
         when {
             days <= 0 -> "Today"
@@ -197,8 +197,8 @@ private fun Section(name: String) = Text(
 
 @Composable
 private fun Welcome() = Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(20.dp)) {
-    Text("Documents, sheets, slides, pictures, books, archives, film and music.", style = MaterialTheme.typography.headlineMedium)
-    Text("Files you open are listed here, with the place you stopped. Everything stays on this phone. Octavo goes online only to look for its own updates.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+    Text("Open almost any file: PDF, Word, Excel, PowerPoint, photos, books, zip files, music and video.", style = MaterialTheme.typography.headlineMedium)
+    Text("Files you open are listed here, and Octavo remembers where you stopped. They stay on this phone." + if (Updater.ON) " Octavo goes online only to check for its own updates." else " Octavo never goes online.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
 }
 
 @Composable
@@ -232,7 +232,7 @@ private fun Groups(names: List<String>, chosen: String?, onChoose: (String?) -> 
 private fun Latest(entry: Entry, library: Library, onOpen: (Entry) -> Unit, onShare: (Entry) -> Unit, modifier: Modifier) = WithMenu(entry, library, onShare, modifier.padding(horizontal = 8.dp, vertical = 12.dp)) { more ->
     Surface(Modifier.fillMaxWidth(), RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainer) {
         Row(
-            Modifier.combinedClickable(onClickLabel = "Go on reading", onLongClickLabel = "More for this file", onLongClick = more) { onOpen(entry) }.padding(16.dp),
+            Modifier.combinedClickable(onClickLabel = "Continue", onLongClickLabel = "More for this file", onLongClick = more) { onOpen(entry) }.padding(16.dp),
             Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
         ) {
             Cover(entry, library, 116.dp)
@@ -263,9 +263,9 @@ private fun WithMenu(entry: Entry, library: Library, onShare: (Entry) -> Unit, m
     Box(modifier) {
         content { menu = true }
         DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem({ Text(if (entry.kept) "Don't keep" else "Keep") }, { menu = false; library.setKept(entry.id, !entry.kept) })
+            DropdownMenuItem({ Text(if (entry.kept) "Unpin" else "Pin to top") }, { menu = false; library.setKept(entry.id, !entry.kept) })
             DropdownMenuItem({ Text("Share") }, { menu = false; onShare(entry) })
-            DropdownMenuItem({ Text("Remove from this list") }, { menu = false; library.remove(entry) })
+            DropdownMenuItem({ Text("Remove from list") }, { menu = false; library.remove(entry) })
         }
     }
 }

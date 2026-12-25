@@ -32,10 +32,10 @@ export class Zip {
     const end = this.findEnd();
     const count = this.view.getUint16(end + 10, true);
     let at = this.view.getUint32(end + 16, true);
-    if (at === 0xffffffff) throw new OpenError("too-big", "This file uses a zip format for very large files.");
+    if (at === 0xffffffff) throw new OpenError("too-big", "This file is too big to open.");
     const decoder = new TextDecoder();
     for (let i = 0; i < count; i++) {
-      if (at + 46 > bytes.length || this.view.getUint32(at, true) !== 0x02014b50) throw new OpenError("damaged", "The file's index is damaged.");
+      if (at + 46 > bytes.length || this.view.getUint32(at, true) !== 0x02014b50) throw new OpenError("damaged", "This file is damaged.");
       const nameLength = this.view.getUint16(at + 28, true);
       const length = 46 + nameLength + this.view.getUint16(at + 30, true) + this.view.getUint16(at + 32, true);
       const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength)).replaceAll("\\", "/");
@@ -67,7 +67,7 @@ export class Zip {
     if (!entry) return;
     if (entry.flags & 1) throw new OpenError("password", "This file is locked with a password.");
     this.unpacked += entry.size;
-    if (entry.size > MAX_ENTRY || this.unpacked > MAX_TOTAL) throw new OpenError("too-big", "This file unpacks to more than Octavo can safely open.");
+    if (entry.size > MAX_ENTRY || this.unpacked > MAX_TOTAL) throw new OpenError("too-big", "This file is too big to open safely.");
     const start = this.dataStart(entry);
     const packed = this.bytes.subarray(start, start + entry.packed);
     if (entry.method === 0) return packed;

@@ -85,7 +85,7 @@ class Library(private val context: Context) {
         }
         val temp = File.createTempFile("open", null, context.cacheDir)
         try {
-            val stream = resolver.openInputStream(uri) ?: throw IOException("This file can't be reached any more.")
+            val stream = resolver.openInputStream(uri) ?: throw IOException("This file can't be found any more. It may have been moved or deleted.")
             stream.use { from ->
                 temp.outputStream().use { to ->
                     val buffer = ByteArray(1 shl 16)
@@ -163,6 +163,27 @@ class Library(private val context: Context) {
         val temp = File(index.path + ".new")
         temp.writeText(list.toString())
         temp.renameTo(index)
+    }
+
+    /** Changes that nobody saved yet, in case the app is ended while it is out of sight. They become a file of their own. */
+    private val aside = File(context.filesDir, "unsaved")
+
+    suspend fun putAside(doc: OpenDoc, write: suspend (File) -> Unit) {
+        val temp = File(context.cacheDir, "aside-${doc.id}")
+        write(temp)
+        withContext(Dispatchers.IO) {
+            val name = doc.name.substringBeforeLast('.', doc.name) + " (unsaved changes)" + doc.name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+            val file = File(aside, "${doc.id}/${safeName(name)}")
+            file.parentFile!!.mkdirs()
+            if (!temp.renameTo(file)) temp.copyTo(file, overwrite = true).also { temp.delete() }
+        }
+    }
+
+    fun dropAside(id: String) { File(aside, id).deleteRecursively() }
+
+    /** Puts what was left behind into the list. Gives back the names. */
+    suspend fun recover(): List<String> = aside.listFiles().orEmpty().mapNotNull { folder ->
+        folder.listFiles()?.firstOrNull()?.let { file -> runCatching { open(Uri.fromFile(file)).name }.getOrNull() }.also { folder.deleteRecursively() }
     }
 
     fun coverOf(id: String) = File(covers, "$id.webp")

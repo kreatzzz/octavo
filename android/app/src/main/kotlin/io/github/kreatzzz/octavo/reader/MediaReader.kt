@@ -92,7 +92,7 @@ class MediaReader(private val context: Context, doc: OpenDoc) : Reader(doc) {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
 
             override fun onPlayerError(error: PlaybackException) {
-                failure = Failure.Unsupported to if (error.errorCode in 2000..2999) "This file can't be reached any more." else "This phone can't play this file."
+                failure = Failure.Unsupported to if (error.errorCode in 2000..2999) "This file can't be found any more. It may have been moved or deleted." else "This phone can't play this file."
             }
         })
         player.setMediaItem(MediaItem.fromUri(doc.uri))

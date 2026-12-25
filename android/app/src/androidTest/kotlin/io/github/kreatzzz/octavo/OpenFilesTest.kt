@@ -80,7 +80,7 @@ class OpenFilesTest : OnDevice() {
         tapTool("Done")
         assertTrue(device.wait(Until.hasObject(By.text("Save a copy")), 5_000))
         picture("pdf-save")
-        device.findObject(By.text("Leave without saving")).click()
+        device.findObject(By.text("Discard changes")).click()
     }
 
     @Test

@@ -31,7 +31,7 @@ def fill_library():
     start()
     x, y = middle(see("^octavo.pdf$", inside=APP))
     shell(f"input swipe {x} {y} {x} {y} 1200")
-    tap("^Keep$", inside=APP)
+    tap("^Pin to top$", inside=APP)
     before = library()
     picture("update-library")
     expect(len(before) == 2 and any(entry["kept"] for entry in before), "two files are in the list, one of them kept")
@@ -39,7 +39,7 @@ def fill_library():
 
 
 def allow_installs():
-    see("Android asks once", inside=APP)
+    see("Android needs your permission once", inside=APP)
     picture("update-asks-once")
     tap("^Open settings$", inside=APP)
     tap("Allow from this source", inside="settings")
@@ -63,7 +63,7 @@ def wait_for(code):
 def survived(before):
     keep = lambda entries: [{key: entry[key] for key in ("id", "name", "kept", "place", "fraction", "uri", "opened")} for entry in entries]
     expect(keep(library()) == keep(before), "the list, places and kept files are as they were")
-    see("^Kept$", inside=APP)
+    see("^Pinned$", inside=APP)
     see("^octavo.pdf$", inside=APP)
     expect(find(r"^Octavo [\d.]+ is", inside=APP, wait=2) is None, "no update is offered any more")
 
@@ -132,7 +132,7 @@ def try_everything(folder):
     start(fresh=True)
     expect(find("GitHub|update", inside=APP, wait=3) is None, "with no network the home page says nothing")
     tap("^Settings$", inside=APP)
-    tap("^Check for updates$", inside=APP)
+    tap("^Check now$", inside=APP)
     see("GitHub didn't answer", inside=APP)
     picture("update-no-network")
     print("ok   someone who asks is told", flush=True)
@@ -141,13 +141,13 @@ def try_everything(folder):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     adb("reverse", "tcp:8000", "tcp:8000", check=True)
     start(fresh=True)
-    see("Octavo 0.9.1 is out. What is new, in one line.", inside=APP)
+    see("Octavo 0.9.1 is available. What is new, in one line.", inside=APP)
     picture("update-offered")
     path, headers = Shop.calls[0]
     expect(path == "/android.json" and headers.get("User-Agent") == "Octavo" and set(headers) <= {"User-Agent", "Host", "Connection", "Accept-Encoding"}, f"the quiet check finds it and says nothing about the phone: {headers}")
     count = len(Shop.calls)
     start()
-    see("Octavo 0.9.1 is out", inside=APP)
+    see("Octavo 0.9.1 is available", inside=APP)
     expect(len(Shop.calls) == count, "a second look the same day stays offline")
 
     Shop.mood = "spoiled"
@@ -164,7 +164,7 @@ def try_everything(folder):
     Shop.calls.clear()
     start()
     tap("^Update$", inside=APP)
-    see("Android asks once", inside=APP, wait=60)
+    see("Android needs your permission once", inside=APP, wait=60)
     asked = [headers.get("Range") for path, headers in Shop.calls if path.endswith(".apk")]
     expect(asked and re.match(r"bytes=[1-9]\d+-", asked[0] or ""), f"after a restart the download goes on where it was cut off: {asked}")
     expect(all(path in ("/android.json", "/v0.9.1/octavo-universal.apk") for path, _ in Shop.calls), "it takes the large file, like the one installed")
@@ -206,8 +206,8 @@ def try_everything(folder):
     picture("update-updated")
     expect(not shell(f"ls {DATA}/cache/update").strip(), "the download is cleared away")
     tap("^Settings$", inside=APP)
-    tap("^Check for updates$", inside=APP)
-    see("This is the newest version", inside=APP)
+    tap("^Check now$", inside=APP)
+    see("You have the newest version", inside=APP)
     picture("update-newest")
 
 
@@ -216,22 +216,22 @@ def try_live(old, name, code):
     before = fill_library()
     for _ in range(10):
         start(fresh=True)
-        if find(re.escape(f"Octavo {name} is out"), inside=APP, wait=10) is not None:
+        if find(re.escape(f"Octavo {name} is available"), inside=APP, wait=10) is not None:
             break
         # GitHub can keep an older list for a few minutes.
         time.sleep(40)
-    see(re.escape(f"Octavo {name} is out"), inside=APP)
+    see(re.escape(f"Octavo {name} is available"), inside=APP)
     picture("update-live-offered")
     tap("^Update$", inside=APP)
-    see("Android asks once", inside=APP, wait=180)
+    see("Android needs your permission once", inside=APP, wait=180)
     allow_installs()
     agree()
     wait_for(code)
     start(fresh=True)
     survived(before)
     tap("^Settings$", inside=APP)
-    tap("^Check for updates$", inside=APP)
-    see("This is the newest version", inside=APP)
+    tap("^Check now$", inside=APP)
+    see("You have the newest version", inside=APP)
     picture("update-live-newest")
 
 

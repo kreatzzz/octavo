@@ -7,7 +7,7 @@ export const open: Opener = async ({ bytes, name }, root) => {
   try {
     await face.load();
   } catch {
-    throw new OpenError("damaged", "This font could not be read.");
+    throw new OpenError("damaged", "This font couldn't be read.");
   }
   document.fonts.add(face);
   const line = (text: string, size: string) => el("p", { textContent: text, style: `font-family:"Opened Font";font-size:${size};line-height:1.2;margin:0 0 .6em;overflow-wrap:anywhere` });

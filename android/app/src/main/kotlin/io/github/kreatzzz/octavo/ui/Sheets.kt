@@ -1,7 +1,10 @@
 package io.github.kreatzzz.octavo.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.text.format.Formatter
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,17 +97,21 @@ fun SettingsSheet(settings: Settings, updater: Updater, onDefaults: () -> Unit, 
                 }
             }
         }
-        if (Build.VERSION.SDK_INT >= 31) Choice("Colours from the wallpaper", settings.wallpaperColors, settings::chooseWallpaperColors)
-        Choice("Dark pages in the dark", settings.darkPages, settings::chooseDarkPages, "Turns PDF paper dark when the phone is dark.")
+        if (Build.VERSION.SDK_INT >= 31) Choice("Use wallpaper colours", settings.wallpaperColors, settings::chooseWallpaperColors)
+        Choice("Dark pages", settings.darkPages, settings::chooseDarkPages, "Show PDF pages dark when dark mode is on.")
         Text("Open files with Octavo", Modifier.fillMaxWidth().clickable(onClick = onDefaults).padding(vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
         if (Updater.ON) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Choice("Look for updates", settings.updates, settings::chooseUpdates, "Once a day, at GitHub. Nothing about you or your files is sent, and Octavo uses the internet for nothing else.")
-            if (updater.step != Step.Checking && updater.step !is Step.Loading) Text("Check for updates", Modifier.clickable { updater.check(asked = true) }.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+            Choice("Check for updates automatically", settings.updates, settings::chooseUpdates, "Once a day, from GitHub. Nothing about you or your files is sent. Octavo uses the internet for nothing else.")
+            if (updater.step != Step.Checking && updater.step !is Step.Loading) Text("Check now", Modifier.clickable { updater.check(asked = true) }.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
             UpdateLine(updater)
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Octavo ${BuildConfig.VERSION_NAME}. Free and open source, AGPL 3.0 or later.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            Text("Code from others", Modifier.clickable { licences = !licences }.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+            for ((name, page) in listOf("Privacy" to "blob/main/docs/privacy.md", "Source code" to "")) Text(name, Modifier.clickable {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/kreatzzz/octavo/$page"))) }
+                    .onFailure { Toast.makeText(context, "No app on this phone can open that link.", Toast.LENGTH_SHORT).show() }
+            }.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+            Text("Open source licences", Modifier.clickable { licences = !licences }.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
             if (licences) Text(remember { runCatching { context.assets.open("licences.txt").bufferedReader().readText() }.getOrDefault("") }, style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -147,9 +154,9 @@ fun DetailsSheet(reader: Reader, kindName: String, onClose: () -> Unit, actions:
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(14.dp)) {
         Text(reader.doc.name, style = MaterialTheme.typography.headlineSmall)
         reader.title?.takeIf { it != reader.doc.name }?.let { Detail("Title", it) }
-        Detail("Kind", kindName)
+        Detail("Type", kindName)
         if (reader.doc.size > 0) Detail("Size", Formatter.formatFileSize(context, reader.doc.size))
-        reader.place?.let { if (it.label.isNotEmpty()) Detail("Place", it.label) }
+        reader.place?.let { if (it.label.isNotEmpty()) Detail("You are at", it.label) }
         for (note in reader.notes) Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Column(Modifier.padding(top = 6.dp)) {
             for ((name, run) in actions) Text(name, Modifier.fillMaxWidth().clickable { onClose(); run() }.padding(vertical = 13.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
@@ -192,15 +199,15 @@ fun PagesSheet(reader: PdfReader, onClose: () -> Unit) = Sheet(onClose, tall = t
     val count = reader.place?.count ?: 0
     Column {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            if (picked.isEmpty()) Text(if (reader.can.edit) "Touch and hold a page to change it" else "Pages", Modifier.weight(1f).padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            if (picked.isEmpty()) Text(if (reader.can.edit) "Touch and hold a page to move, rotate or delete it" else "Pages", Modifier.weight(1f).padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             else {
-                Text("${picked.size} picked", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Text("${picked.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 val one = picked.singleOrNull()
                 if (one != null && one > 0) Tool(io.github.kreatzzz.octavo.R.drawable.arrow_upward, "Move earlier") { reader.edit.move(one, one - 1); picked = setOf(one - 1) }
                 if (one != null && one < count - 1) Tool(io.github.kreatzzz.octavo.R.drawable.arrow_downward, "Move later") { reader.edit.move(one, one + 1); picked = setOf(one + 1) }
-                Tool(io.github.kreatzzz.octavo.R.drawable.rotate_right, "Turn right") { reader.edit.rotate(picked) }
+                Tool(io.github.kreatzzz.octavo.R.drawable.rotate_right, "Rotate right") { reader.edit.rotate(picked) }
                 Tool(io.github.kreatzzz.octavo.R.drawable.delete, "Delete", enabled = picked.size < count) { reader.edit.delete(picked); picked = emptySet() }
-                Tool(io.github.kreatzzz.octavo.R.drawable.close, "Pick none") { picked = emptySet() }
+                Tool(io.github.kreatzzz.octavo.R.drawable.close, "Clear selection") { picked = emptySet() }
             }
         }
         LazyVerticalGrid(GridCells.Adaptive(104.dp), state = rememberLazyGridState(maxOf(0, now - 3)), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 48.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -210,7 +217,7 @@ fun PagesSheet(reader: PdfReader, onClose: () -> Unit) = Sheet(onClose, tall = t
                     Modifier.combined(
                         tap = { if (picked.isEmpty()) { reader.goToIndex(index); onClose() } else picked = if (index in picked) picked - index else picked + index },
                         hold = { if (reader.can.edit) picked = picked + index },
-                    ).semantics(mergeDescendants = true) { contentDescription = "Page ${index + 1}" + if (index in picked) ", picked" else "" },
+                    ).semantics(mergeDescendants = true) { contentDescription = "Page ${index + 1}" + if (index in picked) ", selected" else "" },
                     Arrangement.spacedBy(4.dp), androidx.compose.ui.Alignment.CenterHorizontally,
                 ) {
                     val image = picture
@@ -224,4 +231,4 @@ fun PagesSheet(reader: PdfReader, onClose: () -> Unit) = Sheet(onClose, tall = t
     }
 }
 
-private fun Modifier.combined(tap: () -> Unit, hold: () -> Unit) = this.combinedClickable(onLongClick = hold, onLongClickLabel = "Pick", onClick = tap)
+private fun Modifier.combined(tap: () -> Unit, hold: () -> Unit) = this.combinedClickable(onLongClick = hold, onLongClickLabel = "Select", onClick = tap)

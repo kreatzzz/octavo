@@ -16,7 +16,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
   const zip = new Zip(bytes);
   const main = mainPart(zip);
   let xml = zip.text(main);
-  if (xml === undefined) throw new OpenError("damaged", "This doesn't contain a Word document.");
+  if (xml === undefined) throw new OpenError("damaged", "This isn't a Word file, although its name says so.");
 
   const notes: string[] = [];
   if (zip.has("word/vbaProject.bin")) notes.push("This document contains macros. Octavo never runs them.");
@@ -141,7 +141,7 @@ export const open: Opener = async ({ bytes, request }, root) => {
     style.setAttribute("aria-label", "Paragraph style");
     const now = /<w:pStyle w:val="([^"]*)"/.exec(xml!.slice(paragraph.start, paragraph.contentStart))?.[1] ?? "";
     const known = now === "" || styles.some(([id]) => id === now);
-    style.append(...[["", "Text"], ...(known ? [] : [[now, "As it is"]]), ...styles].map(([value, textContent]) => el("option", { value, textContent })));
+    style.append(...[["", "Text"], ...(known ? [] : [[now, "Current style"]]), ...styles].map(([value, textContent]) => el("option", { value, textContent })));
     style.value = now;
     style.addEventListener("change", () => {
       const block = blockOf(active!.index);

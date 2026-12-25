@@ -105,6 +105,10 @@ class MainActivity : ComponentActivity(), Octavo {
                 }
             }
         }
+        lifecycleScope.launch {
+            val found = library.recover()
+            if (found.isNotEmpty()) message = "Octavo was closed before you saved. Your changes are in the list as ${found.joinToString(" and ") { "“$it”" }}."
+        }
         if (savedInstanceState == null) receive(intent)
     }
 
@@ -127,7 +131,7 @@ class MainActivity : ComponentActivity(), Octavo {
             else -> return
         }.filter { it.scheme == "content" || it.toString().startsWith(Uri.fromFile(cacheDir).toString()) } // Paths could point into Octavo's own storage.
         when (uris.size) {
-            0 -> message = "The other app didn't hand over a file."
+            0 -> message = "The other app didn't send a file. Try sharing it again."
             1 -> {
                 visiting = readers.isEmpty()
                 open(uris[0])
@@ -142,7 +146,7 @@ class MainActivity : ComponentActivity(), Octavo {
         lifecycleScope.launch {
             val failed = uris.asReversed().count { uri -> runCatching { library.open(uri) }.isFailure }
             while (readers.isNotEmpty() && !readers.last().dirty) leave(readers.removeAt(readers.lastIndex))
-            if (failed > 0) message = if (failed == 1) "One of the files can't be reached." else "$failed of the files can't be reached."
+            if (failed > 0) message = if (failed == 1) "One of the files couldn't be opened." else "$failed of the files couldn't be opened."
             else if (readers.isNotEmpty()) toast("${uris.size} files added to the list")
         }
     }
@@ -169,9 +173,9 @@ class MainActivity : ComponentActivity(), Octavo {
             } catch (stopped: CancellationException) {
                 throw stopped
             } catch (error: SecurityException) {
-                message = "Android no longer lets Octavo read that file. Open it again from where it is."
+                message = "Octavo no longer has access to that file. Tap “Open a file” to find it again."
             } catch (error: Exception) {
-                message = error.message ?: "That file can't be reached any more."
+                message = error.message ?: "That file can't be found any more. It may have been moved or deleted."
             } finally {
                 if (fetching === now) {
                     fetching = null
@@ -191,14 +195,14 @@ class MainActivity : ComponentActivity(), Octavo {
         "archive" -> ArchiveReader(this, doc, library.formats) { inner -> lifecycleScope.launch { readers += readerFor(inner) } }
         "iwork" -> {
             val preview = withContext(Dispatchers.IO) { IWork.preview(this@MainActivity, doc) }
-            val note = "Shown from the preview Apple's apps store inside the file. It may cover only the first page."
+            val note = "This is the preview saved inside the file. It may show only the first page."
             when (preview?.kind) {
                 "pdf" -> PdfReader(filesDir, preview, settings).also { it.extraNote = note }
                 "photo" -> PhotoReader(preview).also { it.notes = listOf(note) }
-                else -> PlainReader(doc, Failure.Unsupported to "This file was made in an Apple app and has no preview inside, so there is nothing Octavo can show.")
+                else -> PlainReader(doc, Failure.Unsupported to "This file needs Pages, Numbers or Keynote on an Apple device. It has no preview inside that Octavo could show.")
             }
         }
-        "unknown" -> PlainReader(doc, Failure.Unsupported to "Octavo doesn't know this kind of file.")
+        "unknown" -> PlainReader(doc, Failure.Unsupported to "Octavo doesn't support this kind of file.")
         else -> WebReader(this, doc, settings)
     }
 
@@ -211,6 +215,7 @@ class MainActivity : ComponentActivity(), Octavo {
     /** A closed document keeps its looks until it is off the screen. */
     private fun leave(reader: Reader) {
         reader.rest()
+        library.dropAside(reader.doc.id)
         leaving += reader
     }
 
@@ -227,6 +232,10 @@ class MainActivity : ComponentActivity(), Octavo {
     override fun onStop() {
         super.onStop()
         library.save()
+        for (reader in readers.filter { it.dirty }) lifecycleScope.launch {
+            runCatching { library.putAside(reader.doc, reader::save) }.onFailure { android.util.Log.w("Octavo", it) }
+            if (reader !in readers) library.dropAside(reader.doc.id)
+        }
     }
 
     override fun onDestroy() {
@@ -311,7 +320,7 @@ class MainActivity : ComponentActivity(), Octavo {
             try {
                 block()
             } catch (error: android.content.ActivityNotFoundException) {
-                toast("No other app can do that.")
+                toast("No other app on this phone can do that.")
             } catch (error: Exception) {
                 android.util.Log.w("Octavo", error)
                 toast("That didn't work. Your file is unchanged.")
