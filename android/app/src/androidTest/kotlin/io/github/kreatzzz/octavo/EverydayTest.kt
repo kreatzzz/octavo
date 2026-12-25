@@ -234,7 +234,7 @@ class EverydayTest : OnDevice() {
         for (name in listOf("photo.png", "data.json", "semicolon.csv")) find(name)
         picture("shared-several")
         hand(Intent(Intent.ACTION_SEND).setType("*/*"))
-        find("The other app didn't hand over a file.")
+        find("The other app didn't send a file. Try sharing it again.")
     }
 
     @Test

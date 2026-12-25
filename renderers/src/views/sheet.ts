@@ -57,6 +57,8 @@ export const open: Opener = async ({ bytes, ext }, root) => {
 };
 
 function readOlder(bytes: Uint8Array) {
+  // Without a known beginning, the reader takes anything for text and shows an empty sheet. Text has no zero bytes, unless it is UTF-16.
+  if (![0x50, 0xd0, 0x09, 0xff, 0xfe].includes(bytes[0]!) && bytes.subarray(0, 1024).includes(0)) throw new OpenError("damaged", "This workbook is damaged.");
   try {
     return read(bytes, { dense: true, cellStyles: true, cellNF: true });
   } catch (error) {

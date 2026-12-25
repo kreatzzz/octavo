@@ -20,6 +20,7 @@ const cases: Case[] = [
   { file: "history.docx", kind: "word", options: { reflow: true }, has: "Duodecimo" },
   { file: "macros.docm", kind: "word", has: "Chapter 5" },
   { file: "damaged.docx", kind: "word", fails: "damaged" },
+  { file: "damaged.xlsx", kind: "sheet", fails: "damaged" },
   { file: "locked.docx", kind: "word", fails: "password" },
   { file: "locked.docx", kind: "word", password: "wrong", fails: "password" },
   { file: "locked.docx", kind: "word", password: "octavo", has: "Chapter 5" },

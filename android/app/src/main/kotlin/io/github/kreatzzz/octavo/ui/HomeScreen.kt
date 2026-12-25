@@ -144,7 +144,7 @@ fun HomeScreen(library: Library, all: List<Entry>, home: Home, settings: Setting
                     }
                     }
                 }
-                message?.let { across("message") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) } }
+                message?.let { across("message") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium) } }
                 // What was asked for in the settings is answered there.
                 if (updater.step !in listOf(Step.Quiet, Step.Checking, Step.Newest)) across("update") { UpdateLine(updater, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                 else if (settings.offersDefaults && all.isNotEmpty() && !narrowed) across("defaults") {

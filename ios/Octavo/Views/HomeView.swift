@@ -28,7 +28,7 @@ struct HomeView: View {
         NavigationStack(path: $app.path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let message = app.message { Text(message).font(.subheadline).foregroundStyle(.red).padding(.vertical, 8) }
+                    if let message = app.message { Text(message).font(.subheadline).padding(.vertical, 8) }
                     if all.isEmpty { welcome }
                     if present.count > 1 { groups(Formats.groups.filter(present.contains), chosen) }
                     if latest > 0 {

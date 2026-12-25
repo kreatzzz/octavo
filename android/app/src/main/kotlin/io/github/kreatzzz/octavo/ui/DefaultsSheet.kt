@@ -95,7 +95,7 @@ fun DefaultsSheet(defaults: Defaults, onClose: () -> Unit) = Sheet(onClose) {
         Text(
             if (asking == null) "Tap a kind of file to have it open in Octavo. Android will ask you to confirm."
             else if (asking.again) "Octavo is at the top now."
-            else "No “Always” there? Just tap Octavo.",
+            else "“Always” is only there for another app? Tap Octavo anyway.",
             Modifier.padding(horizontal = 24.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
         if (defaults.openers.isNotEmpty()) for ((name, types) in defaults.kinds) {
@@ -119,7 +119,7 @@ fun DefaultsSheet(defaults: Defaults, onClose: () -> Unit) = Sheet(onClose) {
         null, is Stage.Asking -> Unit
         is Stage.Before -> Question(
             "Open ${now.type.files} with Octavo",
-            "Android asks next.\n\n1. Tap Octavo.\n2. Tap “Always”.\n\nIf there is no “Always”, tapping Octavo is enough: Android then asks a second time, and there it is.",
+            "Android asks next.\n\n1. Tap Octavo.\n2. Tap “Always”.\n\nIf you see “Always” only for another app, tap Octavo anyway. Android then asks once more, with “Always” for Octavo.",
             "Continue", { ask(now.type) }, onClose = close,
         )
         is Stage.Done -> {

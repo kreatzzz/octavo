@@ -528,6 +528,7 @@ def archives():
     (OUT / "damaged.zip").write_bytes(data[: len(data) // 2])
     docx = (OUT / "history.docx").read_bytes()
     (OUT / "damaged.docx").write_bytes(docx[: len(docx) // 2])
+    (OUT / "damaged.xlsx").write_bytes(bytes(5000))
 
 
 def others():
