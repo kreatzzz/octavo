@@ -20,6 +20,7 @@ This file is the working state. Read it first when picking the work up again.
 - Android: all 15 device tests pass. The published APK was checked: signature, permissions, opens ten kinds of file on an emulator.
 - iPhone: all 8 UI tests pass, in the simulator. They open every file, and edit, search, share, save, print, unlock, and look at dark mode and large text. The unsigned app for real iPhones builds.
 - iPad: home, search, sound, drawing and dark mode are checked. Opening every file and saving edits runs on the iPhone simulator only.
+- 0.1.4 has clearer words, the two-step question for default apps, safe repeated saving of PDFs, unsaved changes that survive the app being ended, fast long Word files, and a build for app stores. What is left before launch: [docs/launch.md](docs/launch.md).
 - 0.1.3 has native motion on both platforms and "Open files with Octavo".
 - 0.1.2 has the new home page, links that work in every format, and editing for Word, Excel, CSV and PowerPoint.
 - About 1,500 real files from the test sets of Apache POI, python-docx and docx4j were opened. Most that don't open are broken on purpose or locked. About 500 of them were also edited by script and compared with openpyxl, python-docx and python-pptx: only the edited parts differed. The files are not in this repo.
@@ -53,13 +54,28 @@ iPhone and iPad
 - [x] No feedback for choosing a kind or for saving.
 - [x] Sheets in the web view don't bounce at their ends.
 
+## For 0.1.5
+
+Found by reading the code. Each is reproduced before it is fixed.
+
+- [ ] A web page ended by the system says "needs more memory" and never comes back.
+- [ ] iPhone: "Replace the original" may replace only a copy in Octavo's Inbox.
+- [ ] A failed save can wait for ever. Android says "Your file is unchanged" even when putting the original back failed.
+- [ ] If Android ends the app while the save screen is open, the chosen file stays empty.
+- [ ] Every edit in Word draws the whole document again.
+- [ ] Files from other apps pile up, and Back goes to the previous file instead of the app that sent it.
+- [ ] Bold and italic for Hindi and Arabic in Word. Editing protection is read from the wrong part.
+- [ ] "Clear list" that also removes temporary copies.
+
+After launch: undo in Word, Excel and PowerPoint, showing long Word files sooner, right-to-left sheets, ZIPs with a password.
+
 ## Next, in rough order
 
 1. Try it on real phones, with real documents. Everything so far is emulators and generated files.
 2. TalkBack and VoiceOver by hand.
 3. Passwords for older Office files (doc, xls, ppt) and OpenDocument.
 4. Subtitles in files of their own, icon sets in Excel, comments in Word.
-5. Very long Word documents (hundreds of pages) take 8 to 20 seconds to open. Some older Windows pictures (EMF) are drawn only in part. Shapes without words are missing in Word.
+5. Some older Windows pictures (EMF) are drawn only in part. Shapes without words are missing in Word.
 
 ## How it is tested
 
@@ -73,14 +89,17 @@ iPhone and iPad
 - **Name.** Octavo stays as the working name. There is an "Octavo Reader" plugin for Obsidian (a book reader), but no store app found with the name. The display name lives in one place per platform: `android/app/src/main/res/values/strings.xml` and `ios/Config/Info.plist`.
 - **Two apps.** Native UI on each side, no cross-platform UI layer.
 - **Android PDF engine: MuPDF** (AGPL). It does rendering, search, outlines, annotations, forms, page changes and incremental saving, which `androidx.pdf` can't yet. So the repo is AGPL-3.0-or-later, like Quire.
+- **A PDF is never saved from the document on screen.** Once MuPDF has written an open document, its next incremental save can lose earlier edits. So changes go onto a fresh copy of the original, and only that copy is written (`reader/PdfCopy.kt`). `PdfEditTest` edits, undoes, saves and shares in random order and compares each file with its own list.
 - **iOS PDF engine: PDFKit.** Native and good. The iOS app therefore has no AGPL third-party code in it, which matters because the App Store's terms conflict with other people's (A)GPL code.
 - **Shared renderers in a web view** for Office, text, code, Markdown, e-books, email and the rest. One implementation that can be tested on a Linux server. Text and code are viewed there (virtualised) and edited in a native text field.
 - **Internet on Android only for updates** (since 0.1.2, asked for by Krish). Until 0.1.1 the app had no internet permission, so the system itself kept it offline. Now three things do that for documents: the page's content policy, `blockNetworkLoads`, and request interception that answers only for the app's own files. The player gets a data source without a network, and MuPDF has no network code. `StaysOfflineTest` opens files that ask for remote things while listening for connections. On iOS the web view blocks every load that isn't the app's own scheme.
 - **How updates are found.** `android.json` on the `updates` branch, read through raw.githubusercontent.com. GitHub's "latest release" address skips pre-releases, and its API allows 60 questions an hour per address, which phones on one mobile network share. The Release workflow writes the file last, after downloading the published APKs and comparing them.
+- **Two Android builds.** `github` updates itself. `store` has no updater, no internet and no permission to install apps, since Google Play forbids all three uses. Same id and key, so people can move between them if Play gets the same key.
 - **Android asks before each update.** `UPDATE_PACKAGES_WITHOUT_USER_ACTION` would skip the question, but the app would then vanish without a word, so it isn't used. Installing starts only from the home page, where no document is open, so unsaved changes can't be lost.
 - **No self-update on iPhone.** Apple allows it only through the App Store or TestFlight.
 - **A document grows out of its cover as one layer** on Android (`ui/Screens.kt`), moved, scaled and clipped. Compose's shared bounds drew the clip one frame behind the content, which showed as a black flash and doubled text.
-- **Default app.** Neither system lets an app make itself the default. On Android, Octavo opens a small sample file so Android asks its own question, and reads back what was chosen. Choices are kept per type, so Word is two questions. When another app is chosen, only its settings page can undo that. On iPhone the choice is made in the Files app and no app is told about it, so there are only instructions. Phone makers' own choosers may look different and haven't been tried.
+- **Default app.** Neither system lets an app make itself the default. On Android, Octavo opens a small sample file so Android asks its own question, and reads back what was chosen. Android offers "Always" only for the app used last, which it puts on top; so after a first pick Octavo asks again at once, now with itself on top. There is no settings page for this per type of file. Choices are kept per type, so Word is two questions. When another app is chosen, only its settings page can undo that. On iPhone the choice is made in the Files app and no app is told about it, so there are only instructions. Phone makers' own choosers may look different and haven't been tried.
+- **Unsaved changes are put aside** as a private copy whenever the app leaves the screen, and come back as "name (unsaved changes)" if the system ended it.
 - **Files are copied before opening** (except audio and video), so a provider going away can't break a document in use and the original is never touched by accident. Edits save a copy by default.
 
 - **PDF saving differs.** Android adds changes after the original bytes (MuPDF). PDFKit rewrites the whole file, so on iPhone a changed PDF can only be saved as a copy, and signed or encrypted ones can't be changed.

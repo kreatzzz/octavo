@@ -1,0 +1,1 @@
+Fixes saving a PDF more than once, brings back unsaved changes, and makes it easier to open files with Octavo by default.

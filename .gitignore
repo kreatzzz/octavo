@@ -13,3 +13,4 @@ screens
 *.jks
 updates
 __pycache__
+/store

@@ -2,9 +2,9 @@
 
 One quiet app that opens almost any file on your phone: PDF, Word, Excel, PowerPoint, OpenDocument, pictures from HEIC to Photoshop, e-books, archives, code, email, sound and film. The document fills the screen, and the home screen reads like a book's contents page, with each file and the place you stopped.
 
-It works offline. There are no accounts, no ads, no tracking and nothing to buy. Your files never leave the phone. The Android app goes online for one thing only: to look for its own updates. You can turn that off.
+It works offline. [Nothing is collected](docs/privacy.md). There are no accounts, no ads, no tracking and nothing to buy. Your files never leave the phone. The Android app goes online for one thing only: to look for its own updates. You can turn that off.
 
-**This is an early version.** It has been tested on an Android emulator and on iPhone and iPad simulators, not yet on real phones. Keep your originals.
+**This is an early version.** It is tested on Android emulators and iPhone and iPad simulators, and hardly on real phones yet. Keep your originals.
 
 ## Android, in Material 3 Expressive
 
@@ -26,7 +26,7 @@ It works offline. There are no accounts, no ads, no tracking and nothing to buy.
 
 ## Get it
 
-- **Android 9 or later:** download `octavo.apk` from the newest [release](https://github.com/kreatzzz/octavo/releases) and open it on your phone. From 0.1.2 on, the app tells you about new versions and installs them when you say so.
+- **Android 9 or later:** download `octavo.apk` from the newest [release](https://github.com/kreatzzz/octavo/releases) and open it on your phone. The app tells you about new versions and installs them when you say so. If Android says it isn't compatible with your phone, take `octavo-universal.apk`.
 - **iPhone and iPad, iOS 26 or later:** Apple requires you to sign the app with your own account first. [How to do that](docs/iphone.md).
 
 ## What it does
@@ -72,10 +72,11 @@ open ../ios/Octavo.xcodeproj                     # iPhone and iPad, on a Mac
 | `ios` | SwiftUI |
 | `renderers` | TypeScript viewers for the formats neither system can draw, shared by both apps |
 | `fixtures` | A script that makes every test file |
-| `docs` | Formats, iPhone installation |
+| `docs` | Formats, privacy, iPhone installation, [what is left before launch](docs/launch.md) |
+| `fastlane` | Texts and pictures for app stores |
 
 [PLAN.md](PLAN.md) holds the state of the work and the decisions behind it, [DESIGN.md](DESIGN.md) how it should look.
 
 ## Licence
 
-[AGPL-3.0-or-later](LICENSE). The code of others that Octavo includes is listed in the app under Settings, Code from others, and in [`licences`](licences).
+[AGPL-3.0-or-later](LICENSE). The code of others that Octavo includes is listed in the app under Settings, Open source licences, and in [`licences`](licences).

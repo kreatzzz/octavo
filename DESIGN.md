@@ -122,7 +122,7 @@ Android uses Google Sans Flex and iOS uses SF Pro, both at regular weight for ne
 1. **The name**, large, with find and settings beside it.
 2. **Kinds.** One row of words, such as All, PDF, Sheets, Books. Only kinds that are there are offered, and the row is left out when there is just one.
 3. **The file read last**, large: its first page, name, place, and how far along it is. One tap goes on reading. Two of them on wide screens.
-4. **Everything else**, set like the contents of a book: a small first page, the name, a row of leader dots, and the place you stopped. Under the name, one quiet line says what it is. Kept files come first, the rest is grouped by when it was last open: Today, Yesterday, This week, This month, Earlier.
+4. **Everything else**, set like the contents of a book: a small first page, the name, a row of leader dots, and the place you stopped. Under the name, one quiet line says what it is. Pinned files come first, the rest is grouped by when it was last open: Today, Yesterday, This week, This month, Earlier.
 
 On Android, a new version of Octavo gets one quiet line under the name, with its button at the end. The same line then carries the progress, the next step or what went wrong. It never covers a document and never opens a dialog of its own.
 
@@ -181,17 +181,17 @@ In the shared renderers one curve, `cubic-bezier(0.32, 0.72, 0, 1)`, covers the 
 
 ## Voice & Content Strategy
 
-Plain verbs, short sentences, sentence case. Say what happened and what can be done about it: "This file is damaged. You can still look at its contents as text." Never "Error", never a code on its own. When a format opens imperfectly, say so once, quietly, in the details. Say "Save a copy", not "Export".
+Plain verbs, short sentences, sentence case. Say what happened and what can be done about it: "This file is damaged. You can still look at its contents as text." Never "Error", never a code on its own. When a format opens imperfectly, say so once, quietly, in the details. Say "Save a copy", not "Export". Someone who opens Octavo for the first time has to understand every word at once: use the words phones already use (Dark pages, Select, Rotate, Pin to top, Discard changes), and never a clever one.
 
 ## Components
 
-- **Contents entry (home).** Name, leader dots, place. The dots are drawn, light, and hidden from screen readers, which hear "Lease agreement, page 12 of 40, PDF". Touch and hold gives Keep, Share, Details, Remove from this list.
+- **Contents entry (home).** Name, leader dots, place. The dots are drawn, light, and hidden from screen readers, which hear "Lease agreement, page 12 of 40, PDF". Touch and hold gives Pin to top, Share, Remove from list.
 - **Open button.** The one filled button on home: "Open a file". On Android it is an extended floating button; on iOS a prominent glass button.
 - **Dock.** `HorizontalFloatingToolbar` on Android, a glass capsule on iOS. Icons only here, each with a spoken label, because there is no room for words.
 - **Search.** Replaces the dock while it is open: a field, "3 of 18", previous, next, close.
 - **Contents sheet.** Headings, bookmarks, sheets, slides, chapters or files inside an archive, all in the same indented text list. The entry being read is in accent.
 - **Details.** Label and value rows, then what Octavo can and can't show for this format, then actions in accent text.
-- **Can't open.** Never a dead end: what the file seems to be, its size, then "View as text", "View bytes", "Share".
+- **Can't open.** Never a dead end: what the file seems to be, its size, then "View as text", "View raw data", "Share".
 - **Waiting.** One sign after 300 ms, described under Motion. No words unless it takes over five seconds.
 
 ## Do's and Don'ts

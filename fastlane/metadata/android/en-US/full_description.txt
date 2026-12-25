@@ -1,0 +1,28 @@
+Octavo opens almost any file, in one quiet app. No account, no ads, nothing to buy.
+
+The document fills the screen. When you come back, you are where you stopped.
+
+WHAT IT OPENS
+• PDF, with search, contents, passwords and dark pages
+• Word, Excel and PowerPoint, OpenDocument, RTF and CSV
+• Photos and pictures, including HEIC, AVIF, SVG, TIFF and Photoshop
+• E-books and comics: EPUB, MOBI, FB2 and CBZ
+• ZIP, TAR and 7z archives: look inside and open what is there
+• Text, code, Markdown, web pages, email, contacts and calendar files
+• Music and video your phone can play
+
+SMALL CHANGES, WITHOUT DAMAGE
+• PDF: highlight, draw, add notes, sign, fill in forms, and rotate, move or delete pages
+• Word: write, with bold, italic, underline and headings
+• Excel and CSV: change cells and formulas
+• PowerPoint: change the words on slides
+• Text files
+Octavo changes only what you changed, and saves a copy unless you choose to replace the original.
+
+PRIVATE
+Octavo works offline and doesn't have the permission to go online. It collects nothing. Your files stay on your phone, and it can open only the files you hand to it. Macros and scripts in documents never run.
+
+HONEST
+Complicated documents can look a little different than in the program they were made with. Older .doc and .ppt files show their words only. The full list of formats, with the gaps in it, is on the project's page.
+
+Octavo is free and open source, under the AGPL 3.0.

@@ -1,0 +1,1 @@
+pdf,docx,xlsx,pptx,viewer,reader,epub,zip,csv,markdown,odt,sign,annotate,office,document,heic,7z

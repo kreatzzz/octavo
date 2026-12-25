@@ -60,7 +60,7 @@ Pictures can't be changed.
 | CBZ | Good |
 | CBR | No: it needs a decoder with an unsuitable licence |
 
-## Archives
+## Zip files and other archives
 
 | Format | Android | iPhone and iPad |
 |---|---|---|
@@ -111,11 +111,20 @@ This covers PDF, Word, Excel, PowerPoint, OpenDocument, RTF, Markdown, web pages
 
 No app can make itself the default for files, on either system. You choose it, one type at a time, and Octavo shows the way under Settings, Open files with Octavo.
 
-**Android.** The list there says what opens each kind now: PDF, Word, Excel, PowerPoint, pictures, text, e-books, archives, sound and video. Tap one, and Android asks. Pick Octavo, then "Always". From then on such files go straight to Octavo from any app. If another app already opens them, Octavo names it and opens its page in the settings, where "Clear default preferences" makes Android ask again.
+**Android.** The list there says what opens each kind now: PDF, Word, Excel, PowerPoint, pictures, text, e-books, zip files, audio and video. Tap one, tap Continue, and Android asks. There are two ways that can look:
 
+1. **You see a list of apps with "Just once" and "Always" below it.** Tap Octavo, then "Always". Done.
+2. **Another app, often Drive, is at the top with "Just once" and "Always", and Octavo is under "Use a different app".** Android gives "Always" only to the app at the top, which is the one used last. Tap Octavo: it opens at once, and Octavo makes Android ask a second time. Now Octavo is at the top. Tap "Always".
+
+This works from any app, not only from Octavo's settings: open a file with Octavo once, open such a file again, and "Always" is there.
+
+If another app already opens a kind of file, Octavo names it and opens that app's page in Android's settings, where "Clear default preferences" (or "Clear defaults") makes Android ask again.
+
+- Android has no settings page for choosing an app by type of file. The one called "Default apps" is for the browser, phone, messages and so on. "Open by default" is about web links, and can only clear a choice.
 - Android remembers each type on its own, so docx and doc are two choices, and pictures are five. The list says which are still open.
 - To see which app opens these types, Octavo asks Android about them and about nothing else on your phone.
 - Android may ask again after you install another app that opens the same files.
 - An app that sends a file under the wrong type, or shows files itself, goes its own way. Phone makers also change the question, so it may look different on yours. This was tested on an emulator with Android 16 only.
+- On Samsung phones with One UI 8.5, the My Files app shows PDFs itself, whatever was chosen. People report a switch for it in My Files' settings, "Use in-app viewer for supported files". This wasn't tested.
 
 **iPhone and iPad.** In the Files app, touch and hold a file, tap Get Info, and choose Octavo next to Always Open With. iOS doesn't let an app do this for you, or see what you chose. It applies to files opened in the Files app.

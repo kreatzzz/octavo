@@ -45,8 +45,10 @@ jobs:
           python3 ci/manifest.py "$version" "$code" ../out | tee ../older/android.json
           # The same app with a lower number, to see it update itself to the published one.
           ./gradlew assembleGithubRelease -Poctavo.code=$((code - 1)) -Poctavo.version=0.0.1
-          rm "$OCTAVO_KEYSTORE"
           cp app/build/outputs/apk/github/release/app-github-universal-release.apk ../older/older.apk
+          # What Google Play takes. It is kept with this run and not published.
+          (cd .. && bash android/ci/store-build.sh store)
+          rm "$OCTAVO_KEYSTORE" ../store/store.apk
           ls -la ../out ../older
       - name: Let the emulator use KVM
         run: |
@@ -69,6 +71,8 @@ jobs:
         with: { name: release-screens, path: screens, retention-days: 14 }
       - uses: actions/upload-artifact@v7
         with: { name: apk, path: out, retention-days: 14 }
+      - uses: actions/upload-artifact@v7
+        with: { name: store, path: store, retention-days: 90 }
       - uses: actions/upload-artifact@v7
         with: { name: older, path: older, retention-days: 14 }
   ios:
