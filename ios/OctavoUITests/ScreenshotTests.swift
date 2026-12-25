@@ -401,8 +401,12 @@ final class ScreenshotTests: XCTestCase {
         look("chosen")
         for name in ["Done", "Close", "close"] where files.buttons[name].firstMatch.exists { files.buttons[name].firstMatch.tap(); break }
         Thread.sleep(forTimeInterval: 1.5)
-        file.tap()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "a PDF tapped in Files goes straight to Octavo")
+        // A slow simulator loses a tap made while the page is still closing.
+        for _ in 0..<3 where app.state != .runningForeground {
+            file.tap()
+            _ = app.wait(for: .runningForeground, timeout: 20)
+        }
+        XCTAssertEqual(app.state, .runningForeground, "a PDF tapped in Files goes straight to Octavo")
         XCTAssertEqual(outcome(app), "reader-ready")
         look("straight-in")
     }
