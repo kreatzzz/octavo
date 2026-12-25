@@ -57,30 +57,33 @@ fun DefaultsSheet(defaults: Defaults, onClose: () -> Unit) = Sheet(onClose) {
     var stage by remember { mutableStateOf<Stage?>(null) }
     /** Its settings page is open. */
     var clearing by remember { mutableStateOf<FileType?>(null) }
+    /** Android's question has come up since the last time it was asked for. */
+    var asked by remember { mutableStateOf(false) }
 
     fun ask(type: FileType, again: Boolean = false) {
         stage = Stage.Asking(type, again)
+        asked = false
         scope.launch { scroll.scrollTo(0); defaults.choose(type, context) }
     }
     LifecycleResumeEffect(Unit) {
-        // Back without a file: another app was picked, or none.
-        if (stage is Stage.Asking && defaults.arrived == null) stage = null
+        // Back without a file: another app was picked, or none. A file may get here before this does, and lead to the next question.
+        if (stage is Stage.Asking && asked && defaults.arrived == null) stage = null
         val was = clearing.also { clearing = null }
         scope.launch {
             defaults.refresh()
             if (was != null && defaults.openers[was]?.app == null) stage = Stage.Before(was)
         }
-        onPauseOrDispose {}
+        onPauseOrDispose { asked = true }
     }
     LaunchedEffect(Unit) {
         snapshotFlow { defaults.arrived }.filterNotNull().collect { type ->
-            defaults.arrived = null
             // What was answered is read back from Android.
             defaults.refresh()
             val now = stage
             if (defaults.isOurs(defaults.openers[type])) stage = Stage.Done(type)
             else if (now is Stage.Asking && !now.again) ask(type, again = true)
             else stage = Stage.NotYet(type)
+            defaults.arrived = null
         }
     }
 
