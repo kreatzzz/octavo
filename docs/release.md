@@ -6,7 +6,7 @@ It has been tested on an Android emulator and iPhone and iPad simulators, not on
 
 - **Saving a PDF twice no longer loses changes.** After sharing, printing or saving a changed PDF, the next save could write a damaged file without the earlier changes. That is fixed, and tested with changes, undo and saves in any order.
 - **Unsaved changes survive.** If your phone closes Octavo in the background, your changes come back as a file of their own in the list. On Android and iPhone.
-- **Opening files with Octavo by default is easier.** Android hides "Always" when another app, such as Drive, opened that kind of file last. Octavo now takes you through both steps.
+- **Opening files with Octavo by default now works when "Always" is missing.** Once another app, such as Drive, has opened a kind of file, Android offers "Always" only for that app. Octavo now notices, and takes you through the three steps that change it.
 - **Clearer words.** "Dark pages in the dark" is now "Dark pages", and every other option and message was read again and rewritten where it wasn't clear.
 - **Long Word documents** open faster and are split into pages to the end.
 

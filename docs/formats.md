@@ -114,9 +114,12 @@ No app can make itself the default for files, on either system. You choose it, o
 **Android.** The list there says what opens each kind now: PDF, Word, Excel, PowerPoint, pictures, text, e-books, zip files, audio and video. Tap one, tap Continue, and Android asks. There are two ways that can look:
 
 1. **You see a list of apps with "Just once" and "Always" below it.** Tap Octavo, then "Always". Done.
-2. **Another app, often Drive, is at the top with "Just once" and "Always", and Octavo is under "Use a different app".** Android gives "Always" only to the app at the top, which is the one used last. Tap Octavo: it opens at once, and Octavo makes Android ask a second time. Now Octavo is at the top. Tap "Always".
+2. **Another app, often Drive, is at the top with "Just once" and "Always", and Octavo is under "Use a different app".** You opened such a file with that app before, and Android now offers "Always" only for that one. Tapping Octavo opens the file this once, however often you do it. Octavo notices this and takes you through the way out:
+   1. Tap "Always" for the app at the top, and come straight back to Octavo.
+   2. Tap "Clear default preferences" on that app's settings page, which Octavo opens, and come back.
+   3. Now Android asks afresh. Tap Octavo, then "Always".
 
-This works from any app, not only from Octavo's settings: open a file with Octavo once, open such a file again, and "Always" is there.
+This is how Android 13 and later behave. Up to Android 12, tapping Octavo once brings it to the top, and Octavo makes Android ask again by itself.
 
 If another app already opens a kind of file, Octavo names it and opens that app's page in Android's settings, where "Clear default preferences" (or "Clear defaults") makes Android ask again.
 
