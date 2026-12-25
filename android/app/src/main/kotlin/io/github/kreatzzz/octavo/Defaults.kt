@@ -1,8 +1,10 @@
 package io.github.kreatzzz.octavo
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -66,6 +68,28 @@ class Defaults(private val context: Context) {
         val able = packages.queryIntentActivities(ask(type), PackageManager.MATCH_DEFAULT_ONLY)
         if (able.none { it.activityInfo.packageName == chosen.packageName }) return Opener(null)
         return Opener(chosen.applicationInfo.loadLabel(packages).toString(), chosen.packageName)
+    }
+
+    /**
+     * The app that Android keeps at the top of its question, if it isn't Octavo. "Always" is offered for that one only.
+     *
+     * Up to Android 12 it is the app used last, so using Octavo once is enough. Since Android 13 the first one ever picked stays:
+     * the system removes the old entry from a copy of its list (PreferredActivityHelper.setLastChosenActivity). Only choosing
+     * "Always" replaces it. Asking for all entries, of no app in particular, also gives those that aren't "Always".
+     */
+    fun onTop(type: FileType): Opener? {
+        if (Build.VERSION.SDK_INT < 33) return null
+        val packages = context.packageManager
+        val filters = ArrayList<IntentFilter>()
+        val apps = ArrayList<ComponentName>()
+        @Suppress("DEPRECATION") runCatching { packages.getPreferredActivities(filters, apps, null) }
+        val able = packages.queryIntentActivities(ask(type), PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo }
+        val at = filters.indices.firstOrNull { i ->
+            filters[i].match(Intent.ACTION_VIEW, type.mime, "content", uri(type), null, "Octavo") >= 0 &&
+                apps[i].packageName != context.packageName && able.any { it.packageName == apps[i].packageName && it.name == apps[i].className }
+        } ?: return null
+        val app = able.first { it.packageName == apps[at].packageName }
+        return Opener(app.applicationInfo.loadLabel(packages).toString(), app.packageName)
     }
 
     /** Makes Android ask, by opening a small file of that type. A chooser made by the app would leave out "Always". */
