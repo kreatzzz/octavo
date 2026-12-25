@@ -15,8 +15,8 @@ android {
         minSdk = 28
         targetSdk = 37
         // The update tests build an older and a newer Octavo from the same code.
-        versionCode = providers.gradleProperty("octavo.code").orNull?.toInt() ?: 5
-        versionName = providers.gradleProperty("octavo.version").orNull ?: "0.1.4"
+        versionCode = providers.gradleProperty("octavo.code").orNull?.toInt() ?: 6
+        versionName = providers.gradleProperty("octavo.version").orNull ?: "0.1.5"
         // Where updates are looked for. Only the tests point this at the computer they run on.
         val testUpdates = providers.gradleProperty("octavo.updates").orNull
         buildConfigField("String", "UPDATE_LIST", "\"${testUpdates?.plus("/android.json") ?: "https://raw.githubusercontent.com/kreatzzz/octavo/updates/android.json"}\"")

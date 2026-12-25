@@ -20,6 +20,7 @@ This file is the working state. Read it first when picking the work up again.
 - Android: all 15 device tests pass. The published APK was checked: signature, permissions, opens ten kinds of file on an emulator.
 - iPhone: all 8 UI tests pass, in the simulator. They open every file, and edit, search, share, save, print, unlock, and look at dark mode and large text. The unsigned app for real iPhones builds.
 - iPad: home, search, sound, drawing and dark mode are checked. Opening every file and saving edits runs on the iPhone simulator only.
+- 0.1.5 holds up when the system ends pages or the app, and when a save fails.
 - 0.1.4 has clearer words, the two-step question for default apps, safe repeated saving of PDFs, unsaved changes that survive the app being ended, fast long Word files, and a build for app stores. What is left before launch: [docs/launch.md](docs/launch.md).
 - 0.1.3 has native motion on both platforms and "Open files with Octavo".
 - 0.1.2 has the new home page, links that work in every format, and editing for Word, Excel, CSV and PowerPoint.
@@ -54,18 +55,16 @@ iPhone and iPad
 - [x] No feedback for choosing a kind or for saving.
 - [x] Sheets in the web view don't bounce at their ends.
 
-## For 0.1.5
+## 0.1.5
 
-Found by reading the code. Each is reproduced before it is fixed.
-
-- [ ] A web page ended by the system says "needs more memory" and never comes back.
-- [ ] iPhone: "Replace the original" may replace only a copy in Octavo's Inbox.
-- [ ] A failed save can wait for ever. Android says "Your file is unchanged" even when putting the original back failed.
-- [ ] If Android ends the app while the save screen is open, the chosen file stays empty.
-- [ ] Every edit in Word draws the whole document again.
-- [ ] Files from other apps pile up, and Back goes to the previous file instead of the app that sent it.
-- [ ] Bold and italic for Hindi and Arabic in Word. Editing protection is read from the wrong part.
-- [ ] "Clear list" that also removes temporary copies.
+- [x] A web page ended by the system comes back at the same place, with unsaved changes. Before, it said "too big for this phone's memory".
+- [x] iPhone: "Replace the original" is offered only when Octavo has the original and not a copy that another app handed over.
+- [x] Every save gets an answer within a minute, and a failed one says what became of the file.
+- [x] If Android ends the app while the save screen is open, no empty file stays behind.
+- [x] An edit in Word draws one paragraph again, not the whole document. The pages are laid out anew when editing ends.
+- [x] A new file from another app closes the ones without changes, and Back leads out of Octavo.
+- [x] Bold and italic for Hindi, Arabic and others in Word. Protection against changes is read from the settings part, and only counts when it is switched on.
+- [x] "Clear list".
 
 After launch: undo in Word, Excel and PowerPoint, showing long Word files sooner, right-to-left sheets, ZIPs with a password.
 

@@ -1,1 +1,1 @@
-Fixes saving a PDF more than once, brings back unsaved changes, and makes it easier to open files with Octavo by default.
+Documents come back where you were, with unsaved changes, when your phone ran short of memory. Failed saves say so, and long Word files are quick to change.

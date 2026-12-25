@@ -11,7 +11,7 @@ What is done, what is left, and what only Krish can do. Rules were read in Decem
 | Android 17 (API 37) as target. Play asks for 36 or later | `android/app/build.gradle.kts` |
 | 64-bit libraries fit 16 KB memory pages, which Play asks for | MuPDF 1.28.5 |
 | Privacy policy, linked in both apps' settings | [privacy.md](privacy.md) |
-| Listing texts, icon, feature graphic, Android screenshots | `fastlane/metadata` |
+| Listing texts, icon, feature graphic, screenshots for both stores in the sizes asked for | `fastlane`, made by `renderers/scripts/store.ts` |
 | Apple's privacy manifest and the export question (no encryption of its own) | `ios/Octavo/PrivacyInfo.xcprivacy`, `Info.plist` |
 | Licences of all code from others, and a link to the source, in both apps | Settings |
 | Edits survive the app being closed by the system, and any order of saves | `PdfEditTest`, `store.py` |
@@ -21,7 +21,8 @@ What is done, what is left, and what only Krish can do. Rules were read in Decem
 
 - Try 0.1.x on several real phones: a cheap one, a Samsung, a Xiaomi, an iPhone. Most faults that are left will show there.
 - TalkBack and VoiceOver by hand, from first start to saving a file.
-- Screenshots for the App Store in Apple's sizes (iPhone 1206 x 2622, iPad 2064 x 2752, no transparency).
+- Screenshots with real documents in them. The ones here show the test files.
+- Pictures of a tablet for Google Play, if it should be shown to people with tablets.
 
 ## Only Krish
 

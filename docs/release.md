@@ -2,13 +2,14 @@ A first test version. It opens most everyday files, but it is young: keep your o
 
 It has been tested on an Android emulator and iPhone and iPad simulators, not on real phones yet.
 
-**New in 0.1.4**
+**New in 0.1.5**
 
-- **Saving a PDF twice no longer loses changes.** After sharing, printing or saving a changed PDF, the next save could write a damaged file without the earlier changes. That is fixed, and tested with changes, undo and saves in any order.
-- **Unsaved changes survive.** If your phone closes Octavo in the background, your changes come back as a file of their own in the list. On Android and iPhone.
-- **Opening files with Octavo by default is easier.** Android hides "Always" when another app, such as Drive, opened that kind of file last. Octavo now takes you through both steps.
-- **Clearer words.** "Dark pages in the dark" is now "Dark pages", and every other option and message was read again and rewritten where it wasn't clear.
-- **Long Word documents** open faster and are split into pages to the end.
+- **Coming back to a document works.** When a phone ran short of memory, a Word or Excel file could greet you with "too big for this phone's memory". Now it opens again where you were, with the changes you hadn't saved.
+- **A save that fails says so**, and says what became of your file. No empty copies stay behind.
+- **Files from other apps don't pile up.** Back leads to the app you came from.
+- **Changing a long Word document is quick**, since only the paragraph you change is drawn again. Bold and italic now work in Hindi, Arabic and Hebrew.
+- **On iPhone, "Replace the original" is only there when it can reach the original.**
+- **"Clear list" in the settings** takes files off the list and deletes Octavo's copies.
 
 **Android 9 or later**
 

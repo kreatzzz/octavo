@@ -1,9 +1,10 @@
-// Makes the pictures for Google Play from screenshots of the app: bun scripts/store.ts FOLDER
-// FOLDER holds the pictures the Android tests take (artifact android-screens-files).
+// Makes the pictures for app stores from screenshots of the app: bun scripts/store.ts ANDROID [IPHONE IPAD]
+// Each is a folder with the pictures the tests take (artifacts android-screens-files, ios-screens-looks, ios-screens-ipad).
 import { chromium } from "playwright";
 
-const shots = process.argv[2]!;
+const [android, iphone, ipad] = process.argv.slice(2);
 const out = `${import.meta.dir}/../../fastlane/metadata/android/en-US/images`;
+const ios = `${import.meta.dir}/../../fastlane/screenshots/en-US`;
 const data = async (path: string, type: string) => `data:${type};base64,${Buffer.from(await Bun.file(path).arrayBuffer()).toString("base64")}`;
 const font = await data(`${import.meta.dir}/../../android/app/src/main/res/font/google_sans_flex.ttf`, "font/ttf");
 const base = `<style>@font-face{font-family:Flex;src:url(${font})}*{box-sizing:border-box;margin:0}body{font-family:Flex;overflow:hidden}</style>`;
@@ -29,7 +30,22 @@ await draw(
   1024, 500, `${out}/featureGraphic.png`,
 );
 
-const screens: [file: string, words: string, dark?: boolean][] = [
+type Shot = [file: string, words: string, dark?: boolean];
+/** Screenshots under a few words, in a size a store asks for. */
+async function pictures(folder: string, list: Shot[], to: string, width: number, height: number) {
+  const tall = height / width > 1.5;
+  const unit = width / 1080;
+  const words = tall ? 250 * unit : 200 * unit;
+  for (const [i, [file, text, dark]] of list.entries()) {
+    const picture = await data(`${folder}/${file}.png`, "image/png");
+    await draw(
+      `<body style="background:${dark ? "#10131A" : "#E9F1FC"};color:${dark ? "#E3E8F2" : "#0B2545"};display:flex;flex-direction:column;align-items:center"><div style="font-size:${62 * unit}px;letter-spacing:-1px;line-height:1.12;text-align:center;height:${words}px;flex:none;display:flex;align-items:center;padding:0 ${90 * unit}px;text-wrap:balance">${text}</div><img src="${picture}" style="width:${(tall ? 812 : 880) * unit}px;border-radius:${(tall ? 52 : 30) * unit}px;box-shadow:0 0 0 ${10 * unit}px ${dark ? "#2A2F3A" : "#fff"},0 ${30 * unit}px ${70 * unit}px rgba(10,40,90,.22)"></body>`,
+      width, height, `${to}/${i + 1}.png`,
+    );
+  }
+}
+
+if (android) await pictures(android, [
   ["home", "Every file, and the place you stopped"],
   ["octavo.pdf", "PDF, filling the screen"],
   ["history.docx", "Word"],
@@ -38,12 +54,15 @@ const screens: [file: string, words: string, dark?: boolean][] = [
   ["pdf-draw", "Draw, highlight, sign"],
   ["bundle.zip", "Look inside zip files"],
   ["dark-home", "Dark when your phone is", true],
+], `${out}/phoneScreenshots`, 1080, 1920);
+// Sizes from Apple's list for the iPhone 17 Pro and the 13-inch iPad.
+const apple: Shot[] = [
+  ["home", "Every file, and the place you stopped"],
+  ["pdf-draw", "Draw, highlight, sign"],
+  ["dark-history.docx", "Word, as it was laid out", true],
+  ["dark-budget.xlsx", "Excel", true],
+  ["dark-bundle.zip", "Look inside zip files", true],
 ];
-for (const [i, [file, words, dark]] of screens.entries()) {
-  const picture = await data(`${shots}/${file}.png`, "image/png");
-  await draw(
-    `<body style="background:${dark ? "#10131A" : "#E9F1FC"};color:${dark ? "#E3E8F2" : "#0B2545"};display:flex;flex-direction:column;align-items:center"><div style="font-size:62px;letter-spacing:-1px;line-height:1.12;text-align:center;height:250px;display:flex;align-items:center;padding:0 90px;text-wrap:balance">${words}</div><img src="${picture}" style="width:812px;border-radius:52px;box-shadow:0 0 0 10px ${dark ? "#2A2F3A" : "#fff"},0 30px 70px rgba(10,40,90,.22)"></body>`,
-    1080, 1920, `${out}/phoneScreenshots/${i + 1}.png`,
-  );
-}
+if (iphone) await pictures(iphone, apple, `${ios}/iPhone`, 1206, 2622);
+if (ipad) await pictures(ipad, apple, `${ios}/iPad`, 2064, 2752);
 await browser.close();
