@@ -528,6 +528,14 @@ def archives():
     (OUT / "damaged.zip").write_bytes(data[: len(data) // 2])
     docx = (OUT / "history.docx").read_bytes()
     (OUT / "damaged.docx").write_bytes(docx[: len(docx) // 2])
+    # Word asks for a password before changing this one.
+    with zipfile.ZipFile(OUT / "history.docx") as plain, zipfile.ZipFile(OUT / "protected.docx", "w", zipfile.ZIP_DEFLATED) as guarded:
+        for part in plain.namelist():
+            text = plain.read(part)
+            if part == "word/settings.xml":
+                at = text.index(b">", text.index(b"<w:settings")) + 1
+                text = text[:at] + b'<w:documentProtection w:edit="readOnly" w:enforcement="1"/>' + text[at:]
+            guarded.writestr(part, text)
     (OUT / "damaged.xlsx").write_bytes(bytes(5000))
 
 

@@ -12,13 +12,14 @@ const theme = (dark: boolean) => ({
   canvas: dark ? "#161618" : "#E8E8ED", surface: dark ? "#000000" : "#FFFFFF", ink: dark ? "#F5F5F7" : "#1D1D1F", ink2: dark ? "#A1A1A6" : "#6E6E73", accent: dark ? "#0A84FF" : "#007AFF",
 });
 
-type Case = { file: string; kind: string; dark?: boolean; fails?: string; password?: string; find?: [string, number]; options?: { reflow?: boolean }; has?: string; outline?: number; width?: number; goTo?: number; look?: (page: Page) => Promise<string[]>; taps?: [words: string, leadsTo: string][]; edit?: (page: Page) => Promise<void>; saveAs?: string };
+type Case = { file: string; /** Its author protected it against changes. */ guarded?: boolean; kind: string; dark?: boolean; fails?: string; password?: string; find?: [string, number]; options?: { reflow?: boolean }; has?: string; outline?: number; width?: number; goTo?: number; look?: (page: Page) => Promise<string[]>; taps?: [words: string, leadsTo: string][]; edit?: (page: Page) => Promise<void>; saveAs?: string };
 const WEB = "https://example.com/paper?a=1&b=2";
 const FAR = "#The far place";
 const cases: Case[] = [
   { file: "history.docx", kind: "word", find: ["octavo", 5], outline: 11 },
   { file: "history.docx", kind: "word", options: { reflow: true }, has: "Duodecimo" },
   { file: "macros.docm", kind: "word", has: "Chapter 5" },
+  { file: "protected.docx", kind: "word", guarded: true, has: "Chapter 5" },
   { file: "damaged.docx", kind: "word", fails: "damaged" },
   { file: "damaged.xlsx", kind: "sheet", fails: "damaged" },
   { file: "locked.docx", kind: "word", fails: "password" },
@@ -347,6 +348,7 @@ async function run(browser: Browser, test: Case, index: number): Promise<string[
       if (result.reason !== test.fails) problems.push(`failed: ${result.reason}: ${result.detail}`);
     } else {
       if (test.fails) problems.push(`should fail with "${test.fails}"`);
+      if (test.guarded && result.can.edit) problems.push("should not offer to change it");
       if (test.outline !== undefined && result.outline.length !== test.outline) problems.push(`outline has ${result.outline.length} entries, not ${test.outline}`);
       if (test.goTo !== undefined) await tell({ type: "goTo", id: result.outline[test.goTo]!.id });
       await page.waitForTimeout(500);
