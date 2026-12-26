@@ -169,7 +169,7 @@ fun ReaderScreen(reader: Reader, app: Octavo) {
                     // Never quite invisible, or a web page would stop laying itself out.
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = seen.coerceIn(0.01f, 1f) }) { reader.Content(padding) }
                 } else CannotOpen(reader, failure, app)
-                Waiting(!reader.shown && failure == null, Modifier.align(Alignment.Center))
+                Waiting(!reader.shown && failure == null, Modifier.align(Alignment.Center), slow = reader.slow)
 
                 // Keeps the clock readable over whatever scrolls beneath it.
                 Box(Modifier.fillMaxWidth().height(bars.calculateTopPadding() + 12.dp).background(Brush.verticalGradient(listOf(behind.copy(alpha = 0.9f), behind.copy(alpha = 0f)))))

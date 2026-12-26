@@ -55,7 +55,8 @@ private const val HOST = "app.octavo"
 /** Formats drawn by the shared renderers, inside a web view that can reach nothing but this one document. */
 class WebReader(private val context: Context, doc: OpenDoc, private val settings: Settings, val kind: String = doc.kind) : Reader(doc) {
     private var pageReady by mutableStateOf(false)
-    private var late = false
+    override var slow by mutableStateOf(false)
+        private set
     private var opened = false
     /** Each save has a number, so an answer that comes too late can't be taken for the next one's. */
     private class Saving(val id: Int, val done: CompletableDeferred<ByteArray>) { val parts = ByteArrayOutputStream() }
@@ -161,12 +162,7 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
 
     private fun receive(message: JSONObject) {
         when (message.getString("type")) {
-            "ready" -> {
-                pageReady = true
-                // It was only slow to start, so the file opens after all.
-                if (late) failure = null
-                late = false
-            }
+            "ready" -> pageReady = true
             "opened" -> {
                 title = message.optString("title").ifEmpty { null }
                 outline = message.getJSONArray("outline").objects().map { OutlineItem(it.getString("id"), it.getString("title"), it.getInt("level")) }
@@ -299,11 +295,10 @@ class WebReader(private val context: Context, doc: OpenDoc, private val settings
         LaunchedEffect(web) {
             // This waits until the app is on screen, so a page ended in the background doesn't come back there to be ended again.
             if (web == null && failure == null && !closed) web = createWebView()
+            slow = false
             delay(30_000)
-            if (web != null && !pageReady) {
-                late = true
-                failure = Failure.Damaged to "This file is taking too long to open. You can wait, or close it and open it again. If that doesn't help, update “Android System WebView” in the Play Store."
-            }
+            // Only words: a page taken off the screen would never finish starting.
+            slow = web != null && !pageReady
         }
         LaunchedEffect(options.toString()) { if (opened) tell("options", "options" to options) }
         web?.let { view -> AndroidView({ view.also { (it.parent as? ViewGroup)?.removeView(it) } }, Modifier.fillMaxSize().then(if (editing) Modifier.imePadding() else Modifier)) }

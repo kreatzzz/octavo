@@ -68,6 +68,8 @@ class Reader: Identifiable, Hashable {
     @ObservationIgnored var fromCover = false
     /// Something can be seen. Until then the first page from last time stands in for it.
     var shown: Bool { ready }
+    /// Opening takes so long that something may be wrong. It goes on all the same.
+    var slow: Bool { false }
     /// What lies behind the document, so nothing changes colour when it arrives.
     var backdrop: UIColor { .systemBackground }
     /// How far the first page sits from the sides, for documents with pages that fill the width.

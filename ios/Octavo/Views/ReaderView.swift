@@ -63,7 +63,7 @@ struct ReaderView: View {
 
     private var framed: some View {
         page
-        .overlay { if !reader.shown && reader.failure == nil { Waiting() } }
+        .overlay { if !reader.shown && reader.failure == nil { Waiting(slow: reader.slow) } }
         .overlay(alignment: .bottom) {
             if searching { SearchBar(reader: reader) { searching = false; reader.find("") } }
             else if let pdf = reader as? PdfReader { PdfOptions(reader: pdf) }
@@ -206,13 +206,14 @@ private struct FirstPage: View {
 /// Nothing at first, so quick files open without a flash. Then the system's indicator, which stays where it is.
 /// It sits on glass, because a page from last time may lie beneath it.
 struct Waiting: View {
+    var slow = false
     @State private var time = 0
     var body: some View {
         ZStack {
             if time > 0 {
                 VStack(spacing: 12) {
                     ProgressView().controlSize(.large).accessibilityLabel("Opening")
-                    if time > 1 { Text("Still opening. This is a big one.").font(.subheadline).transition(.opacity) }
+                    if time > 1 { Text(slow ? "This is taking too long. You can wait, or close the file and open it again." : "Still opening. This is a big one.").font(.subheadline).multilineTextAlignment(.center).frame(maxWidth: slow ? 280 : nil).transition(.opacity) }
                 }
                 .padding(20)
                 .glassEffect(.regular, in: .rect(cornerRadius: 28))

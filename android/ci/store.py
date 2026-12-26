@@ -178,7 +178,7 @@ def slow_start():
     view(link)
     page = " ".join(freeze.communicate(timeout=60)[0].split())
     expect(page, "the page is held up while it starts")
-    expect(find("taking too long to open", inside=APP, wait=45) is not None, "Octavo says that it takes long")
+    expect(find("This is taking too long", inside=APP, wait=45) is not None, "Octavo says that it takes long")
     picture("store-slow-start")
     shell(f"kill -CONT {page}")
     expect(find("^Share$", inside=APP) is not None and find(r"^\d+ of \d+$", inside=APP) is not None, "and the file opens once the page is there")

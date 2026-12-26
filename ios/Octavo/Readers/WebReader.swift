@@ -23,7 +23,8 @@ final class WebReader: Reader {
     /// The height under the top controls.
     @ObservationIgnored private var covered: CGFloat = 0
     private var pageReady = false
-    @ObservationIgnored private var late = false
+    private var late = false
+    override var slow: Bool { late }
 
     private var paper: Bool { ["word", "odt", "rtf", "slides", "odp", "comic"].contains(kind) }
     override var margin: CGFloat? { paper ? 8 : nil }
@@ -67,12 +68,11 @@ final class WebReader: Reader {
     private func load() {
         web.load(URLRequest(url: URL(string: "\(DocumentScheme.name)://app/index.html")!))
         starting?.cancel()
+        late = false
         starting = Task {
             try await Task.sleep(for: .seconds(30))
-            if !pageReady {
-                late = true
-                failure = Failure(kind: .damaged, text: "This file is taking too long to open. You can wait, or close it and open it again.")
-            }
+            // Only words: a page taken off the screen might never finish starting.
+            late = !pageReady
         }
     }
 
@@ -97,9 +97,6 @@ final class WebReader: Reader {
         case "ready":
             pageReady = true
             starting?.cancel()
-            // It was only slow to start, so the file opens after all.
-            if late { failure = nil }
-            late = false
         case "opened":
             title = text("title").isEmpty ? nil : text("title")
             outline = (message["outline"] as? [[String: Any]] ?? []).map {

@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -33,7 +35,7 @@ import kotlinx.coroutines.delay
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun Waiting(on: Boolean, modifier: Modifier = Modifier, amount: (() -> Float)? = null) {
+fun Waiting(on: Boolean, modifier: Modifier = Modifier, slow: Boolean = false, amount: (() -> Float)? = null) {
     var time by remember { mutableIntStateOf(0) }
     LaunchedEffect(on) {
         if (!on) return@LaunchedEffect
@@ -50,8 +52,8 @@ fun Waiting(on: Boolean, modifier: Modifier = Modifier, amount: (() -> Float)? =
             if (amount == null) ContainedLoadingIndicator(spoken)
             else Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) { CircularWavyProgressIndicator(amount, spoken.padding(8.dp).size(48.dp)) }
             // Hangs below, so its arrival moves nothing.
-            if (time > 1) Surface(Modifier.offset(y = 56.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Text("Still opening. This is a big one.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            if (time > 1) Surface(Modifier.offset(y = if (slow) 100.dp else 56.dp).widthIn(max = 320.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Text(if (slow) "This is taking too long. You can wait, or close the file and open it again. If that doesn't help, update “Android System WebView” in the Play Store." else "Still opening. This is a big one.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

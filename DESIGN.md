@@ -192,7 +192,7 @@ Plain verbs, short sentences, sentence case. Say what happened and what can be d
 - **Contents sheet.** Headings, bookmarks, sheets, slides, chapters or files inside an archive, all in the same indented text list. The entry being read is in accent.
 - **Details.** Label and value rows, then what Octavo can and can't show for this format, then actions in accent text.
 - **Can't open.** Never a dead end: what the file seems to be, its size, then "View as text", "View raw data", "Share".
-- **Waiting.** One sign after 300 ms, described under Motion. No words unless it takes over five seconds.
+- **Waiting.** One sign after 300 ms, described under Motion. No words unless it takes over five seconds. After 30 seconds without a page the words say what to try, and opening goes on behind them.
 
 ## Do's and Don'ts
 

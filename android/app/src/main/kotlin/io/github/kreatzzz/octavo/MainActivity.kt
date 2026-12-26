@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity(), Octavo {
                         // Coming from another app, the file is next. Home would only flash by.
                         if (!visiting || wait == null && readers.isEmpty()) HomeScreen(library, held ?: library.entries, home, settings, updater, defaults, message, { pick.launch(Unit) }, ::reopen, ::shareEntry)
                         BackHandler(wait != null) { wait?.job?.cancel() }
-                        Waiting(wait != null, Modifier.align(Alignment.Center), wait?.amount?.let { { it } })
+                        Waiting(wait != null, Modifier.align(Alignment.Center), amount = wait?.amount?.let { { it } })
                     }
                 }
             }

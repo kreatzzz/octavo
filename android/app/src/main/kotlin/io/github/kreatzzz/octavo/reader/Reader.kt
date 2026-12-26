@@ -80,6 +80,8 @@ abstract class Reader(val doc: OpenDoc) {
     open suspend fun cover(width: Int): Bitmap? = null
     /** Something can be seen. Until then the first page from last time stands in for it, or a sign that it is loading. */
     open val shown: Boolean get() = ready
+    /** Opening takes so long that something may be wrong. It goes on all the same. */
+    open val slow: Boolean get() = false
 
     /** The screen is on its way out. Nothing may go on by itself, but it still has to look the same. */
     open fun rest() {}
