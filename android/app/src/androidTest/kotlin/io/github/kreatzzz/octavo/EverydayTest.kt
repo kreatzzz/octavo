@@ -254,10 +254,14 @@ class EverydayTest : OnDevice() {
         val pdf = open("links.pdf") as PdfReader
         // The middle of a link on the first page, given in points from its top left corner.
         val press = { x: Float, y: Float ->
-            val spot = onMain {
-                (0 until device.displayHeight step 8).flatMap { down -> (0 until device.displayWidth step 8).map { Offset(it.toFloat(), down.toFloat()) } }
-                    .first { at -> pdf.locate(at)?.let { (page, point) -> page == 0 && abs(point.x - x) < 12 && abs(point.y - y) < 12 } == true }
-            }
+            // A file is ready a moment before its first page has its place on screen.
+            val spot = generateSequence {
+                Thread.sleep(200)
+                onMain {
+                    (0 until device.displayHeight step 8).flatMap { down -> (0 until device.displayWidth step 8).map { Offset(it.toFloat(), down.toFloat()) } }
+                        .firstOrNull { at -> pdf.locate(at)?.let { (page, point) -> page == 0 && abs(point.x - x) < 12 && abs(point.y - y) < 12 } == true } ?: Offset.Unspecified
+                }
+            }.take(50).first { it != Offset.Unspecified }
             device.click(spot.x.toInt(), spot.y.toInt())
         }
         press(300f, 210f)

@@ -166,8 +166,13 @@ def slow_start():
     """A phone so busy that the page takes longer to start than Octavo waits."""
     link = file_link("history.docx")
     shell(f"am force-stop {APP}")
-    freeze = subprocess.Popen(["adb", "shell", """for i in $(seq 1500); do
-        page=$(pgrep -f "sandboxed_proces[s]") && sleep 0.1 && kill -STOP $page && echo $page && break
+    # Other apps have such pages too, so only a new one counts.
+    others = " ".join(shell("pgrep -f sandboxed_proces[s]").split())
+    freeze = subprocess.Popen(["adb", "shell", f"""for i in $(seq 1500); do
+        for page in $(pgrep -f sandboxed_proces[s]); do
+            case " {others} " in *" $page "*) continue;; esac
+            sleep 0.05; kill -STOP $page; echo $page; exit
+        done
         sleep 0.02
     done"""], stdout=subprocess.PIPE, text=True)
     view(link)
