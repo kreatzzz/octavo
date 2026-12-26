@@ -32,7 +32,11 @@ final class ScreenshotTests: XCTestCase {
         // The first start on a fresh simulator can take more than a minute.
         let end = Date().addingTimeInterval(150)
         while Date() < end {
-            for state in ["reader-ready", "reader-failed"] where app.descendants(matching: .any)[state].firstMatch.exists { return state }
+            for state in ["reader-ready", "reader-failed"] where app.descendants(matching: .any)[state].firstMatch.exists {
+                // A slow simulator gets this message first, and the file after it.
+                if state == "reader-failed", app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This file is taking too long'")).firstMatch.exists { continue }
+                return state
+            }
             Thread.sleep(forTimeInterval: 0.2)
         }
         return "stuck"

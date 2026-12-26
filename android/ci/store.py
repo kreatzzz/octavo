@@ -2,7 +2,7 @@
 
     python3 android/ci/store.py STORE.apk part      part is "people", "trouble" or "files"
 """
-import re, sys, time
+import re, subprocess, sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -162,8 +162,27 @@ def on_top():
     return re.search(r"ResumedActivity.*? (\S+)/", shell("dumpsys activity activities"))[1]
 
 
+def slow_start():
+    """A phone so busy that the page takes longer to start than Octavo waits."""
+    link = file_link("history.docx")
+    shell(f"am force-stop {APP}")
+    freeze = subprocess.Popen(["adb", "shell", """for i in $(seq 1500); do
+        page=$(pgrep -f "sandboxed_proces[s]") && sleep 0.1 && kill -STOP $page && echo $page && break
+        sleep 0.02
+    done"""], stdout=subprocess.PIPE, text=True)
+    view(link)
+    page = " ".join(freeze.communicate(timeout=60)[0].split())
+    expect(page, "the page is held up while it starts")
+    expect(find("taking too long to open", inside=APP, wait=45) is not None, "Octavo says that it takes long")
+    picture("store-slow-start")
+    shell(f"kill -CONT {page}")
+    expect(find("^Share$", inside=APP) is not None and find(r"^\d+ of \d+$", inside=APP) is not None, "and the file opens once the page is there")
+    picture("store-slow-start-open")
+
+
 def trouble():
     """What Android does to an app that isn't in front."""
+    slow_start()
     view(file_link("history.docx"))
     see("^Share$", inside=APP)
     for _ in range(4):

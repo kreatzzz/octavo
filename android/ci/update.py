@@ -31,15 +31,19 @@ def fill_library():
     start()
     x, y = middle(see("^octavo.pdf$", inside=APP))
     shell(f"input swipe {x} {y} {x} {y} 1200")
-    tap("^Pin to top$", inside=APP)
+    # The old build speaks first here, and up to 0.1.3 it used other words.
+    tap("^(Pin to top|Keep)$", inside=APP)
     before = library()
     picture("update-library")
     expect(len(before) == 2 and any(entry["kept"] for entry in before), "two files are in the list, one of them kept")
     return before
 
 
+ASKS = "Android (needs your permission|asks) once"
+
+
 def allow_installs():
-    see("Android needs your permission once", inside=APP)
+    see(ASKS, inside=APP)
     picture("update-asks-once")
     tap("^Open settings$", inside=APP)
     tap("Allow from this source", inside="settings")
@@ -223,7 +227,7 @@ def try_live(old, name, code):
     see(re.escape(f"Octavo {name} is available"), inside=APP)
     picture("update-live-offered")
     tap("^Update$", inside=APP)
-    see("Android needs your permission once", inside=APP, wait=180)
+    see(ASKS, inside=APP, wait=180)
     allow_installs()
     agree()
     wait_for(code)

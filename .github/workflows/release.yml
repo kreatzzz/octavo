@@ -134,11 +134,12 @@ jobs:
         working-directory: fixtures
       - uses: actions/download-artifact@v7
         with: { path: older, name: older }
-      - name: Get the version before this one
+      - name: Get the two versions before this one
         run: |
-          before=$(gh release list --json tagName -q '.[].tagName' | grep -vxF "$GITHUB_REF_NAME" | sort -V | tail -1)
-          gh release download "$before" --pattern octavo-universal.apk --output older/before.apk
-          echo "Updating from $before"
+          for before in $(gh release list --json tagName -q '.[].tagName' | grep -vxF "$GITHUB_REF_NAME" | sort -V | tail -2); do
+            gh release download "$before" --pattern octavo-universal.apk --output "older/before-$before.apk"
+            echo "Updating from $before"
+          done
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Let the emulator use KVM
@@ -156,7 +157,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 android/ci/update.py --live older/before.apk ${GITHUB_REF_NAME#v} $(python3 -c "import json; print(json.load(open('older/android.json'))['code'])")
+          script: for old in older/before-*.apk; do python3 android/ci/update.py --live $old ${GITHUB_REF_NAME#v} $(python3 -c "import json; print(json.load(open('older/android.json'))['code'])") || exit 1; done
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: live-screens, path: screens, retention-days: 14 }
