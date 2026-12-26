@@ -1,0 +1,47 @@
+# Updates the two versions before the newest one from the real downloads. Runs after every release, or by hand.
+name: Live update
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv run -q make.py
+        working-directory: fixtures
+      - name: Get the two versions before the newest one
+        run: |
+          # The list that installed apps read.
+          git fetch -q --depth 1 origin updates
+          mkdir older && git show FETCH_HEAD:android.json > older/android.json
+          newest=$(python3 -c "import json; print(json.load(open('older/android.json'))['version'])")
+          for before in $(gh release list --json tagName -q '.[].tagName' | grep -vxF "v$newest" | sort -V | tail -2); do
+            gh release download "$before" --pattern octavo-universal.apk --output "older/before-$before.apk"
+            echo "Updating from $before to $newest"
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: for old in older/before-*.apk; do python3 android/ci/update.py --live $old older/android.json || exit 1; done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: live-screens, path: screens, retention-days: 14 }

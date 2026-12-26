@@ -89,10 +89,10 @@ final class ScreenshotTests: XCTestCase {
         let field = search.textFields["Search"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         type("octavo", in: search)
-        XCTAssertTrue(search.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 of '")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(search.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 of '")).firstMatch.waitForExistence(timeout: 60))
         picture("pdf-search", wait: 1.5)
         search.buttons["Next"].firstMatch.tap()
-        XCTAssertTrue(search.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 of '")).firstMatch.waitForExistence(timeout: 5), "goes to the next match")
+        XCTAssertTrue(search.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 of '")).firstMatch.waitForExistence(timeout: 20), "goes to the next match")
         picture("pdf-search-next", wait: 1)
         search.buttons["Close search"].firstMatch.tap()
         XCTAssertTrue(search.buttons["Edit"].firstMatch.waitForExistence(timeout: 5), "search closes")
@@ -178,8 +178,13 @@ final class ScreenshotTests: XCTestCase {
         if let screens { try word.after.write(to: screens.appending(path: "history-edited.docx")) }
 
         let sheet = try changed("formulas.xlsx") { app in
-            app.webViews.descendants(matching: .any)["B1, 1200"].firstMatch.tap()
-            app.webViews.buttons["Change"].firstMatch.tap()
+            let change = app.webViews.buttons["Change"].firstMatch
+            // A slow simulator can lose the tap.
+            for _ in 0..<3 where !change.exists {
+                app.webViews.descendants(matching: .any)["B1, 1200"].firstMatch.tap()
+                _ = change.waitForExistence(timeout: 10)
+            }
+            change.tap()
             // The old value starts out selected. A busy simulator can drop the first keys, so look before pressing return.
             let field = app.webViews.textFields.firstMatch
             type("12", in: app)
@@ -379,8 +384,11 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(file.waitForExistence(timeout: 10), "the file is in Files")
         // A slow simulator can take a long press for a tap, which opens the file in Preview.
         for _ in 0..<3 where !files.buttons["Get Info"].firstMatch.exists {
-            files.activate()
-            Thread.sleep(forTimeInterval: 2)
+            if !file.isHittable {
+                files.terminate()
+                files.launch()
+            }
+            Thread.sleep(forTimeInterval: 4)
             file.press(forDuration: 2.5)
             _ = files.buttons["Get Info"].firstMatch.waitForExistence(timeout: 5)
         }

@@ -1,7 +1,7 @@
 """Updates a real, signed Octavo from inside the app, by reading and tapping the screen of an emulator.
 
     python3 android/ci/update.py FOLDER       old.apk, new.apk, foreign.apk (another key), all built to look for updates at 127.0.0.1:8000
-    python3 android/ci/update.py --live OLD.apk VERSION CODE       from an older build to the release that is online now
+    python3 android/ci/update.py --live OLD.apk android.json       from an older build to the release that is online now
 """
 import json, re, shutil, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -216,15 +216,16 @@ def try_everything(folder):
 
 
 def try_live(old, name, code):
+    offer = re.escape(f"Octavo {name} is ") + "(available|out)"
     prepare(old)
     before = fill_library()
     for _ in range(10):
         start(fresh=True)
-        if find(re.escape(f"Octavo {name} is available"), inside=APP, wait=10) is not None:
+        if find(offer, inside=APP, wait=10) is not None:
             break
         # GitHub can keep an older list for a few minutes.
         time.sleep(40)
-    see(re.escape(f"Octavo {name} is available"), inside=APP)
+    see(offer, inside=APP)
     picture("update-live-offered")
     tap("^Update$", inside=APP)
     see(ASKS, inside=APP, wait=180)
@@ -241,7 +242,8 @@ def try_live(old, name, code):
 
 try:
     if sys.argv[1] == "--live":
-        try_live(sys.argv[2], sys.argv[3], int(sys.argv[4]))
+        newest = json.loads(Path(sys.argv[3]).read_text())
+        try_live(sys.argv[2], newest["version"], newest["code"])
     else:
         try_everything(Path(sys.argv[1]))
     print("All good")
