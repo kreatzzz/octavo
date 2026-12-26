@@ -1,0 +1,16 @@
+{
+  "version": "0.1.5",
+  "code": 6,
+  "minSdk": 28,
+  "notes": "Documents come back where you were, with unsaved changes, when your phone ran short of memory. Failed saves say so, and long Word files are quick to change.",
+  "files": {
+    "octavo.apk": {
+      "size": 23020561,
+      "sha256": "1142bbc453e9bbc25304bf2ebadd575b49027f097713040bfa325e7ec2a84ff0"
+    },
+    "octavo-universal.apk": {
+      "size": 53116207,
+      "sha256": "9273f4243176adaaf5ab4acde2f71ac40e377e0ab95f81b370bb21a2c5edfb31"
+    }
+  }
+}
